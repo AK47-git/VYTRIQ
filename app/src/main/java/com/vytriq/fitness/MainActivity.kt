@@ -117,7 +117,7 @@ private fun VytriqApp() {
     }
     if (stage == 1) {
         ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it }) {
-            if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 5..100 } == true) && country.isNotBlank()) {
+            if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
                 stage = 2; persist()
             }
         }
@@ -208,7 +208,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
         Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Sign in with Google", color = White, fontWeight = FontWeight.Bold)
-                Text("Google sign-in needs the app's Firebase/Google OAuth configuration. It is not connected yet, so this build creates a local profile on this device instead.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -220,7 +220,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(18.dp))
-        Button(onClick = onContinue, enabled = name.isNotBlank() && age.toIntOrNull() in 5..100 && country.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Create my profile →") }
+        Button(onClick = onContinue, enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Create my profile →") }
     }
 }
 
