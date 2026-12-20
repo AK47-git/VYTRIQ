@@ -49,7 +49,7 @@ async function requireUser(request) {
 }
 
 function ageBand(value) {
-  const allowed = new Set(['under_13', '13_15', '16_17', '18_24', '25_plus']);
+  const allowed = new Set(['13_15', '16_17', '18_24', '25_plus']);
   return allowed.has(value) ? value : null;
 }
 
