@@ -117,7 +117,7 @@ private fun VytriqApp() {
     }
     if (stage == 1) {
         ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it }) {
-            if (name.isNotBlank() && age.toIntOrNull() in 5..100 && country.isNotBlank()) {
+            if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 5..100 } == true) && country.isNotBlank()) {
                 stage = 2; persist()
             }
         }
@@ -341,7 +341,7 @@ private fun TrainScreen(age: String, custom: Boolean, goal: String, experience: 
             }
         }
         item { Text("EXPLORE SESSIONS", color = Muted, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp) }
-        items(workoutLibrary.filter { age.toIntOrNull() ?: 18 >= 13 || it.level != "Intermediate" }) { w ->
+        items(workoutLibrary.filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }) { w ->
             Card(Modifier.fillMaxWidth().clickable { if (active.isBlank()) onStart(w.name) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrandMark(42.dp); Spacer(Modifier.width(12.dp))
