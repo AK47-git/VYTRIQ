@@ -3,9 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "bundle": "esbuild index.mjs --bundle --platform=node --format=esm --outfile=dist/index.mjs"
+  },
   "dependencies": {
-    "@neon/functions": "^1.0.0",
     "jose": "^6.0.0",
     "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
   }
 }
