@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -176,27 +178,55 @@ private fun BrandMark(size: androidx.compose.ui.unit.Dp = 52.dp) {
 
 @Composable
 private fun WelcomeScreen(onContinue: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        BrandMark(92.dp)
-        Spacer(Modifier.height(20.dp))
-        Text("VYTRIQ", color = White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
-        Text("Build your momentum.", color = Peach, fontSize = 17.sp)
-        Spacer(Modifier.height(30.dp))
-        FeatureTile("TRAIN", "Movement that matches your age and experience", Icons.Filled.FitnessCenter)
-        FeatureTile("FUEL", "Enjoy balanced meals inspired by your food culture", Icons.Filled.Restaurant)
-        FeatureTile("TRACK", "See your habits and progress over time", Icons.Filled.ShowChart)
-        Spacer(Modifier.height(22.dp))
-        Text("Before you begin", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Please read and accept the Terms of Use and Privacy Notice. VYTRIQ is a wellbeing companion, not medical advice. Share only information you are comfortable providing. If you are under 18, involve a parent or guardian in health decisions.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-        var accepted by rememberSaveable { mutableStateOf(false) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = accepted, onCheckedChange = { accepted = it }, colors = CheckboxDefaults.colors(checkedColor = Coral))
-            Text("I agree to the Terms and Privacy Notice", color = White, fontSize = 12.sp)
+    var accepted by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            Modifier.weight(1f, fill = true).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(12.dp))
+            BrandMark(84.dp)
+            Spacer(Modifier.height(14.dp))
+            Text("VYTRIQ", color = White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
+            Text("Build your momentum.", color = Peach, fontSize = 17.sp)
+            Spacer(Modifier.height(24.dp))
+            FeatureTile("TRAIN", "Movement that matches your age and experience", Icons.Filled.FitnessCenter)
+            FeatureTile("FUEL", "Enjoy balanced meals inspired by your food culture", Icons.Filled.Restaurant)
+            FeatureTile("TRACK", "See your habits and progress over time", Icons.Filled.ShowChart)
+            Spacer(Modifier.height(18.dp))
+            Text("Before you begin", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Please read and accept the Terms of Use and Privacy Notice. VYTRIQ is a wellbeing companion, not medical advice. Share only information you are comfortable providing. If you are under 18, involve a parent or guardian in health decisions.",
+                color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = accepted,
+                    onCheckedChange = { accepted = it },
+                    colors = CheckboxDefaults.colors(checkedColor = Coral)
+                )
+                Text("I agree to the Terms and Privacy Notice", color = White, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Button(onClick = onContinue, enabled = accepted, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Accept & continue →", fontWeight = FontWeight.Bold) }
+        Button(
+            onClick = onContinue,
+            enabled = accepted,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Coral,
+                contentColor = Ink,
+                disabledContainerColor = Panel,
+                disabledContentColor = Muted
+            )
+        ) {
+            Text(if (accepted) "Accept & continue →" else "Accept the terms to continue", fontWeight = FontWeight.Bold)
+        }
     }
 }
-
 @Composable
 private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Ink).padding(24.dp), verticalArrangement = Arrangement.Center) {
