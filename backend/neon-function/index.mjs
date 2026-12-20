@@ -1,9 +1,7 @@
 import { Pool } from 'pg';
-import { attachDatabasePool } from '@neon/functions';
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, ssl: { rejectUnauthorized: true } });
-attachDatabasePool(pool);
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 const encoder = new TextEncoder();
 const sessionSecret = process.env.APP_SESSION_SECRET ? encoder.encode(process.env.APP_SESSION_SECRET) : null;
