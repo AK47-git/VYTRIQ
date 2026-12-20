@@ -96,7 +96,7 @@ private fun VytriqApp() {
     var running by rememberSaveable { mutableStateOf(false) }
     var water by rememberSaveable { mutableIntStateOf(prefs.getInt("water", 0)) }
     var movement by rememberSaveable { mutableIntStateOf(prefs.getInt("movement", 0)) }
-    var meals by remember { mutableStateListOf<String>().apply {
+    val meals = remember { mutableStateListOf<String>().apply {
         val old = prefs.getString("meals", "") ?: ""
         if (old.isNotBlank()) addAll(old.split("\n").filter { it.isNotBlank() })
     } }
