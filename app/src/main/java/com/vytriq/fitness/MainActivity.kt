@@ -2,15 +2,19 @@ package com.vytriq.fitness
 
 import android.content.Context
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -21,16 +25,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.IsoFields
 
 // Brand colors (unchanged)
@@ -42,20 +50,21 @@ private val Peach = Color(0xFFFFB18E)
 private val Muted = Color(0xFF9BA2AD)
 private val White = Color(0xFFF6F7F9)
 
-private data class Workout(val name: String, val detail: String, val minutes: Int, val level: String, val icon: ImageVector)
+private data class Workout(val name: String, val detail: String, val minutes: Int, val level: String, val icon: ImageVector, val category: String = "Body")
+private val overviewChips = listOf("All", "Cardio", "Strength", "Mobility", "Legs", "Body")
 private val workoutLibrary = listOf(
-    Workout("Full-body foundations", "Gentle strength • bodyweight", 20, "Beginner", Icons.Filled.FitnessCenter),
-    Workout("Mobility flow", "Flexibility • recovery", 12, "Beginner", Icons.Filled.SelfImprovement),
-    Workout("Walk and move", "Easy cardio • outdoors", 20, "All levels", Icons.Filled.DirectionsWalk),
-    Workout("Core stability", "Balance • control", 15, "Beginner", Icons.Filled.Accessibility),
-    Workout("Dance break", "Fun cardio • no equipment", 15, "All levels", Icons.Filled.MusicNote),
-    Workout("Upper-body basics", "Strength • bodyweight", 18, "Beginner", Icons.Filled.FitnessCenter),
-    Workout("Lower-body basics", "Strength • bodyweight", 18, "Beginner", Icons.Filled.DirectionsRun),
-    Workout("Stretch and reset", "Mobility • relaxation", 10, "All levels", Icons.Filled.SelfImprovement),
-    Workout("Beginner circuit", "Whole body • low impact", 22, "Beginner", Icons.Filled.Repeat),
-    Workout("Active recovery", "Gentle movement • recovery", 15, "All levels", Icons.Filled.Spa),
-    Workout("Balance practice", "Coordination • stability", 12, "Beginner", Icons.Filled.Accessibility),
-    Workout("Cardio intervals", "Cardio • adaptable pace", 18, "Intermediate", Icons.Filled.Bolt)
+    Workout("Full-body foundations", "Gentle strength • bodyweight", 20, "Beginner", Icons.Filled.FitnessCenter, "Strength"),
+    Workout("Mobility flow", "Flexibility • recovery", 12, "Beginner", Icons.Filled.SelfImprovement, "Mobility"),
+    Workout("Walk and move", "Easy cardio • outdoors", 20, "All levels", Icons.Filled.DirectionsWalk, "Cardio"),
+    Workout("Core stability", "Balance • control", 15, "Beginner", Icons.Filled.Accessibility, "Body"),
+    Workout("Dance break", "Fun cardio • no equipment", 15, "All levels", Icons.Filled.MusicNote, "Cardio"),
+    Workout("Upper-body basics", "Strength • bodyweight", 18, "Beginner", Icons.Filled.FitnessCenter, "Strength"),
+    Workout("Lower-body basics", "Strength • bodyweight", 18, "Beginner", Icons.Filled.DirectionsRun, "Legs"),
+    Workout("Stretch and reset", "Mobility • relaxation", 10, "All levels", Icons.Filled.SelfImprovement, "Mobility"),
+    Workout("Beginner circuit", "Whole body • low impact", 22, "Beginner", Icons.Filled.Repeat, "Body"),
+    Workout("Active recovery", "Gentle movement • recovery", 15, "All levels", Icons.Filled.Spa, "Mobility"),
+    Workout("Balance practice", "Coordination • stability", 12, "Beginner", Icons.Filled.Accessibility, "Body"),
+    Workout("Cardio intervals", "Cardio • adaptable pace", 18, "Intermediate", Icons.Filled.Bolt, "Cardio")
 )
 
 private fun todayIndex(): Int = LocalDate.now().dayOfWeek.value - 1
@@ -100,6 +109,9 @@ private fun VytriqApp() {
     var customDiet by rememberSaveable { mutableStateOf(false) }
     var planReady by rememberSaveable { mutableStateOf(false) }
     var activeWorkout by rememberSaveable { mutableStateOf("") }
+    // Transient UI state (not persisted): Overview filter and the workout shown on the detail screen.
+    var overviewFilter by remember { mutableStateOf("All") }
+    var selectedWorkout by remember { mutableStateOf<Workout?>(null) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var running by rememberSaveable { mutableStateOf(false) }
     var water by rememberSaveable { mutableIntStateOf(prefs.getInt("water", 0)) }
@@ -155,40 +167,61 @@ private fun VytriqApp() {
         return
     }
 
-    Scaffold(
-        containerColor = Ink,
-        bottomBar = {
-            NavigationBar(containerColor = Panel, contentColor = White) {
-                val labels = listOf("Home", "Train", "Fuel", "Progress", "Profile")
-                val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart, Icons.Filled.Person)
-                labels.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i },
-                        icon = { Icon(icons[i], contentDescription = label) },
-                        label = { Text(label, fontSize = 11.sp, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Coral, selectedTextColor = Coral,
-                            indicatorColor = Coral.copy(alpha = .15f), unselectedIconColor = Muted, unselectedTextColor = Muted))
-                }
-            }
-        }
-    ) { padding ->
+    // Reminder times live in prefs (read-only here; defaults used when unset).
+    val workoutTime = prefs.getString("workout_time", "07:00") ?: "07:00"
+    val breakfastTime = prefs.getString("breakfast_time", "08:00") ?: "08:00"
+    val lunchTime = prefs.getString("lunch_time", "13:00") ?: "13:00"
+    val dinnerTime = prefs.getString("dinner_time", "20:00") ?: "20:00"
+
+    Scaffold(containerColor = Ink) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(Ink).statusBarsPadding()) {
-            when (tab) {
-                0 -> HomeScreen(name, water, movement, meals.size, weekly,
-                    onWater = { water += 1; persist() }, onMove = { addMinutes(10) },
-                    onTrain = { tab = 1 }, onFuel = { tab = 2 }, onProgress = { tab = 3 })
-                1 -> TrainScreen(age, goal, experience, days, equipment,
-                    onGoal = { goal = it; planReady = false }, onExperience = { experience = it; planReady = false },
-                    onDays = { days = it; planReady = false }, onEquipment = { equipment = it; planReady = false },
-                    planReady = planReady, onCreate = { planReady = true },
-                    active = activeWorkout, seconds = seconds, running = running,
-                    onStart = { activeWorkout = it; seconds = 0; running = true },
-                    onPause = { running = !running },
-                    onFinish = { running = false; addMinutes((seconds / 60).coerceAtLeast(1)); activeWorkout = ""; seconds = 0 })
-                2 -> FuelScreen(country, { country = it }, region, { region = it }, dietary, { dietary = it },
-                    allergies, { allergies = it }, customDiet, { customDiet = it; persist() }, meals,
-                    onAdd = { meals.add(0, it); persist() }, onRemove = { meals.remove(it); persist() })
-                3 -> ProgressScreen(water, movement, meals.size, weekly)
-                else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
+            BackHandler(enabled = selectedWorkout != null) { selectedWorkout = null }
+            val detail = selectedWorkout
+            if (detail != null) {
+                WorkoutDetailScreen(
+                    workout = detail,
+                    onBack = { selectedWorkout = null },
+                    onStart = {
+                        // Never overwrite a session that is already running.
+                        if (activeWorkout.isBlank()) { activeWorkout = detail.name; seconds = 0; running = true }
+                        selectedWorkout = null
+                        tab = 1
+                    },
+                    breakfastTime = breakfastTime, lunchTime = lunchTime, dinnerTime = dinnerTime
+                )
+            } else {
+                when (tab) {
+                    0 -> HomeScreen(
+                        name = name, water = water, weekly = weekly,
+                        activeWorkout = activeWorkout, seconds = seconds,
+                        overviewFilter = overviewFilter, onFilter = { overviewFilter = it },
+                        workoutTime = workoutTime, breakfastTime = breakfastTime, lunchTime = lunchTime, dinnerTime = dinnerTime,
+                        onWater = { water += 1; persist() }, onMove = { addMinutes(10) },
+                        onTrain = { tab = 1 }, onResume = { tab = 1 }, onProgress = { tab = 3 },
+                        onOpenWorkout = { selectedWorkout = it },
+                        onPlayCategory = { overviewFilter = it; tab = 1 }
+                    )
+                    1 -> TrainScreen(
+                        age = age, goal = goal, experience = experience, days = days, equipment = equipment,
+                        onGoal = { goal = it; planReady = false }, onExperience = { experience = it; planReady = false },
+                        onDays = { days = it; planReady = false }, onEquipment = { equipment = it; planReady = false },
+                        planReady = planReady, onCreate = { planReady = true },
+                        active = activeWorkout, seconds = seconds, running = running,
+                        filter = overviewFilter, onFilter = { overviewFilter = it },
+                        onPause = { running = !running },
+                        onFinish = { running = false; addMinutes((seconds / 60).coerceAtLeast(1)); activeWorkout = ""; seconds = 0 },
+                        onOpen = { selectedWorkout = it }
+                    )
+                    2 -> FuelScreen(country, { country = it }, region, { region = it }, dietary, { dietary = it },
+                        allergies, { allergies = it }, customDiet, { customDiet = it; persist() }, meals,
+                        onAdd = { meals.add(0, it); persist() }, onRemove = { meals.remove(it); persist() })
+                    3 -> ProgressScreen(water, movement, meals.size, weekly)
+                    else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
+                }
+                // Floating pill nav sits over the content.
+                Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                    FloatingNav(tab) { tab = it }
+                }
             }
         }
     }
@@ -272,13 +305,6 @@ private fun Metric(title: String, value: String, unit: String, modifier: Modifie
 }
 
 @Composable
-private fun QuickLink(title: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Coral); Spacer(Modifier.width(12.dp)); Text(title, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f)); Icon(Icons.Filled.ChevronRight, null, tint = Muted)
-    }
-}
-
-@Composable
 private fun FeatureTile(title: String, detail: String, icon: ImageVector) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile(icon, 42.dp); Spacer(Modifier.width(14.dp))
@@ -313,202 +339,428 @@ private fun weeklyCaption(values: List<Int>): String {
     else "$total min of movement this week. Every bit counts."
 }
 
+// ---------- Shared new building blocks (dashboard, detail, nav) ----------
+
+// Placeholder "photo": dark vertical gradient with a large faint icon.
+@Composable
+private fun HeroArt(modifier: Modifier, icon: ImageVector, iconSize: Dp) {
+    Box(modifier.background(Brush.verticalGradient(0f to Panel, 1f to Ink)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Coral.copy(alpha = .25f), modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (selected) Color.Transparent else Raised)
+            .border(1.dp, if (selected) Coral else Color.Transparent, RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Text(label, color = if (selected) Coral else Muted, fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun FilterRow(selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        overviewChips.forEach { chip -> FilterPill(chip, chip == selected) { onSelect(chip) } }
+    }
+}
+
+@Composable
+private fun PhotoCard(modifier: Modifier, icon: ImageVector, kicker: String, title: String, onPlay: () -> Unit) {
+    Box(
+        modifier.height(150.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(0f to Panel, 1f to Raised))
+            .clickable(onClick = onPlay)
+    ) {
+        Icon(icon, contentDescription = null, tint = Coral.copy(alpha = .3f), modifier = Modifier.align(Alignment.Center).size(52.dp))
+        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Text(kicker, color = Peach, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(title, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(12.dp).size(32.dp).clip(CircleShape).background(Coral),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play $title", tint = Ink, modifier = Modifier.size(18.dp)) }
+    }
+}
+
+@Composable
+private fun InfoPill(icon: ImageVector, text: String) {
+    Row(
+        Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Coral, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = White, fontSize = 13.sp)
+    }
+}
+
+// Floating pill navigation: 5 tabs, active tab gets a coral icon, label and tinted pill.
+@Composable
+private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
+    val labels = listOf("Home", "Train", "Fuel", "Progress", "Profile")
+    val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart, Icons.Filled.Person)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(28.dp)).background(Panel).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEachIndexed { i, label ->
+            val active = tab == i
+            val tint = if (active) Coral else Muted
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clickable { onTab(i) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier.width(40.dp).height(28.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (active) Coral.copy(alpha = .15f) else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) { Icon(icons[i], contentDescription = label, tint = tint, modifier = Modifier.size(24.dp)) }
+                Text(label, color = tint, fontSize = 11.sp, maxLines = 1,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
 // ---------- Onboarding ----------
 
 @Composable
 private fun WelcomeScreen(onContinue: () -> Unit) {
     var accepted by rememberSaveable { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Column(
-            Modifier.weight(1f, fill = true).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(12.dp))
-            BrandMark(84.dp)
+    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding()) {
+        // Hero: 40% of the screen, gradient fades into Ink below it.
+        HeroArt(Modifier.fillMaxWidth().weight(0.4f), Icons.Filled.FitnessCenter, 160.dp)
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            Text(
+                "AI-Driven Fitness, Tailored for Just You",
+                color = White, fontSize = 38.sp, fontWeight = FontWeight.Black,
+                lineHeight = 42.sp, letterSpacing = (-0.5).sp
+            )
             Spacer(Modifier.height(14.dp))
-            Text("VYTRIQ", color = White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp)
-            Text("Build your momentum.", color = Peach, fontSize = 17.sp)
-            Spacer(Modifier.height(24.dp))
-            FeatureTile("TRAIN", "Movement that matches your age and experience", Icons.Filled.FitnessCenter)
-            FeatureTile("FUEL", "Enjoy balanced meals inspired by your food culture", Icons.Filled.Restaurant)
-            FeatureTile("TRACK", "See your habits and progress over time", Icons.Filled.ShowChart)
-            Spacer(Modifier.height(18.dp))
-            Text("Before you begin", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
+            Text(
+                "Our app offers personalized workout plans, tailored nutrition advice, and real-time progress tracking.",
+                color = White.copy(alpha = .7f), fontSize = 15.sp, lineHeight = 22.sp
+            )
+            Spacer(Modifier.height(16.dp))
             Text(
                 "Please read and accept the Terms of Use and Privacy Notice. VYTRIQ is a wellbeing companion, not medical advice. Share only information you are comfortable providing. If you are under 18, involve a parent or guardian in health decisions.",
-                color = Muted, fontSize = 13.sp, lineHeight = 19.sp
+                color = Muted, fontSize = 12.sp, lineHeight = 17.sp
             )
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = accepted,
                     onCheckedChange = { accepted = it },
                     colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink)
                 )
-                Text("I agree to the Terms and Privacy Notice", color = White, fontSize = 13.sp)
+                Text("I agree to Terms & Privacy Notice", color = White, fontSize = 13.sp)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
         }
-        Button(
-            onClick = onContinue,
-            enabled = accepted,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Coral,
-                contentColor = Ink,
-                disabledContainerColor = Panel,
-                disabledContentColor = Muted
-            )
+        // Bottom action bar (pinned, not scrolled)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).height(64.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Panel).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (accepted) "Accept & continue →" else "Accept the terms to continue", fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
-    val fieldShape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier.fillMaxSize().background(Ink).systemBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(24.dp)
-    ) {
-        Spacer(Modifier.height(16.dp))
-        BrandMark()
-        Spacer(Modifier.height(18.dp))
-        Text("Your account", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Let's set up your VYTRIQ profile.", color = Muted, fontSize = 15.sp)
-        Spacer(Modifier.height(20.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Sign in with Google", color = White, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Coral), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.DoubleArrow, contentDescription = null, tint = Ink)
+            }
+            Text("Swipe to Explore", color = White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Raised)
+                    .clickable(enabled = accepted, onClick = onContinue),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = "Continue", tint = if (accepted) White else White.copy(alpha = .35f))
             }
         }
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = age, onValueChange = { onAge(it.filter(Char::isDigit).take(3)) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = country, onValueChange = onCountry, label = { Text("Country") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = onContinue,
-            enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Panel, disabledContentColor = Muted)
-        ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
-    val titles = listOf("Your home, at a glance", "Train your way", "Fuel with familiar foods", "Progress without pressure")
-    val descriptions = listOf("Your name, weekly activity graph and simple daily check-ins live here.", "Build a routine from your experience, schedule and available equipment—or pick a session.", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas.", "Track consistency over time. Your progress is information, not a judgement.")
-    val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart)
-    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("QUICK TOUR  •  ${page + 1}/4", color = Coral, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(4) { i ->
-                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Coral else Raised))
-            }
-        }
-        Spacer(Modifier.height(26.dp))
-        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(Panel), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Peach, modifier = Modifier.size(54.dp)) }
-        Spacer(Modifier.height(24.dp))
-        Text(titles[page.coerceIn(0, 3)], color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Text(descriptions[page.coerceIn(0, 3)], color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
-        Spacer(Modifier.height(26.dp))
-        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
-        TextButton(onClick = onDone) { Text("Skip tour", color = Muted) }
     }
 }
 
 // ---------- Home ----------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(name: String, water: Int, movement: Int, mealCount: Int, weekly: List<Int>, onWater: () -> Unit, onMove: () -> Unit, onTrain: () -> Unit, onFuel: () -> Unit, onProgress: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun HomeScreen(
+    name: String, water: Int, weekly: List<Int>,
+    activeWorkout: String, seconds: Int,
+    overviewFilter: String, onFilter: (String) -> Unit,
+    workoutTime: String, breakfastTime: String, lunchTime: String, dinnerTime: String,
+    onWater: () -> Unit, onMove: () -> Unit,
+    onTrain: () -> Unit, onResume: () -> Unit, onProgress: () -> Unit,
+    onOpenWorkout: (Workout) -> Unit, onPlayCategory: (String) -> Unit
+) {
+    var showReminders by remember { mutableStateOf(false) }
+    val hour = LocalTime.now().hour
+    val greeting = when {
+        hour < 12 -> "Good Morning"
+        hour < 17 -> "Good Afternoon"
+        else -> "Good Evening"
+    }
+    val matching = workoutLibrary.filter { overviewFilter == "All" || it.category == overviewFilter }
+    val isSunday = LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY
+    val highlight = if (weekly.all { it == 0 }) todayIndex() else weekly.indexOf(weekly.maxOrNull() ?: 0)
+    val maxV = (weekly.maxOrNull() ?: 0).coerceAtLeast(30).toFloat()
+    val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    val today = todayIndex()
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        // 4a. Header row
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("VYTRIQ", color = Coral, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                    Text("Hello, ${name.ifBlank { "there" }}.", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Shall we start?", color = Peach, fontSize = 16.sp)
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Coral), contentAlignment = Alignment.Center) {
+                    Text(name.trim().firstOrNull()?.uppercase() ?: "V", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
-                BrandMark(54.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("$greeting \uD83D\uDC4B", color = Muted, fontSize = 13.sp)
+                    Text(name.ifBlank { "there" }, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                IconButton(onClick = { showReminders = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Filled.NotificationsNone, contentDescription = "Your reminders", tint = White)
+                }
             }
         }
+        // Resume card (highest priority after header)
+        if (activeWorkout.isNotBlank()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text("RESUME SESSION", color = Peach, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(activeWorkout, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Coral, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onResume, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
+                            Text("Resume workout", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        // 4b. Overview heading + 4c. filter chips
+        item { Text("Overview", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item { FilterRow(overviewFilter, onFilter) }
+        // 4d. Stats card
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(18.dp)) {
-                    SectionLabel("YOUR WEEKLY MOMENTUM")
-                    Spacer(Modifier.height(14.dp))
-                    WeeklyChart(weekly)
-                    Spacer(Modifier.height(12.dp))
-                    Text(weeklyCaption(weekly), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Metric("WATER", water.toString(), "check-ins", Modifier.weight(1f))
-                Metric("MOVEMENT", movement.toString(), "minutes", Modifier.weight(1f))
-                Metric("MEALS", mealCount.toString(), "journaled", Modifier.weight(1f))
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp)) {
-                    SectionLabel("QUICK CHECK-IN")
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onWater, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.Filled.WaterDrop, null, tint = Coral, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Water +1", color = White, fontSize = 14.sp, maxLines = 1)
+                    Row(Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("TOTAL MOVEMENT", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("${weekly.sum()}", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                                Text(" min", color = Muted, fontSize = 12.sp)
+                            }
                         }
-                        OutlinedButton(onClick = onMove, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.Filled.DirectionsWalk, null, tint = Coral, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Move +10 min", color = White, fontSize = 14.sp, maxLines = 1)
+                        Column(Modifier.weight(1f)) {
+                            Text("WATER CHECK-INS", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                            Text("$water", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth().height(120.dp), verticalAlignment = Alignment.Bottom) {
+                        dayLabels.forEachIndexed { i, d ->
+                            val v = weekly.getOrElse(i) { 0 }
+                            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                                Box(
+                                    Modifier.width(22.dp).height(maxOf(6f, 96f * v / maxV).dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (i == highlight) Coral else Coral.copy(alpha = .35f))
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(d, color = if (i == today) Coral else Muted, fontSize = 12.sp,
+                                    fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        OutlinedIconButton(onClick = onWater, modifier = Modifier.size(36.dp),
+                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Coral)) {
+                            Icon(Icons.Filled.WaterDrop, contentDescription = "Water +1", modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        OutlinedIconButton(onClick = onMove, modifier = Modifier.size(36.dp),
+                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Coral)) {
+                            Icon(Icons.Filled.DirectionsWalk, contentDescription = "Move +10 min", modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("YOUR NEXT STEP")
-                Card(colors = CardDefaults.cardColors(containerColor = Raised), shape = RoundedCornerShape(22.dp)) {
+        // Sunday check-in card
+        if (isSunday) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("Choose what feels right today.", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("WEEKLY CHECK-IN", color = Coral, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Sunday reflection", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text("A short walk, a workout, a meal or a rest day—all can be part of a healthy routine.", color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text("You logged ${weekly.sum()} min of movement this week. Notice how it felt, not how it scored.",
+                            color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
                         Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onTrain, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Explore training", fontSize = 14.sp, maxLines = 1, fontWeight = FontWeight.Bold) }
-                            OutlinedButton(onClick = onFuel, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) { Text("Food ideas", color = White, fontSize = 14.sp, maxLines = 1) }
+                        Button(onClick = onProgress, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
+                            Text("Review my week", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
-        item { QuickLink("See your progress", Icons.Filled.ShowChart, onProgress) }
+        // 4e. Activity Summary
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Activity Summary", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("See All", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onTrain))
+            }
+        }
+        // 4f. Two photo cards
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoCard(Modifier.weight(1f), Icons.Filled.FavoriteBorder, "Heart Beats", "Strength") { onPlayCategory("Strength") }
+                PhotoCard(Modifier.weight(1f), Icons.Filled.LocalFireDepartment, "Burnt Calories", "Bootcamp") { onPlayCategory("Cardio") }
+            }
+        }
+        // Workouts matching the current Overview filter (tap opens the detail screen)
+        item { Text("Matching workouts", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        items(matching.take(3)) { w ->
+            Card(Modifier.fillMaxWidth().clickable { onOpenWorkout(w) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(w.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("${w.minutes} min • ${w.level}", color = Peach, fontSize = 13.sp)
+                    }
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(34.dp))
+                }
+            }
+        }
+    }
+
+    if (showReminders) {
+        ModalBottomSheet(onDismissRequest = { showReminders = false }, containerColor = Panel, contentColor = White) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your reminders", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                listOf("Workout" to workoutTime, "Breakfast" to breakfastTime, "Lunch" to lunchTime, "Dinner" to dinnerTime).forEach { (label, time) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(time, color = Peach, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Workout detail ----------
+
+@Composable
+private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: () -> Unit, breakfastTime: String, lunchTime: String, dinnerTime: String) {
+    val daily = workoutLibrary.take(3)
+    val windows = listOf("Morning", "Evening", "Night")
+    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().height(320.dp)) {
+            HeroArt(Modifier.fillMaxSize(), workout.icon, 140.dp)
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp).size(44.dp)) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = White, modifier = Modifier.size(20.dp))
+                }
+            }
+            IconButton(onClick = { }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 16.dp).size(44.dp)) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = White, modifier = Modifier.size(20.dp))
+                }
+            }
+            Text(
+                workout.name, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+            )
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InfoPill(Icons.Filled.Schedule, "${workout.minutes} min")
+                InfoPill(Icons.Filled.LocalFireDepartment, "~${workout.minutes * 8} Cal")
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Daily Workouts", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("See All", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                daily.forEachIndexed { i, w ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Raised).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(w.name, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    Text("${w.minutes} min", color = White, fontSize = 12.sp)
+                                }
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    Text(windows[i % windows.size], color = Peach, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                }
+            }
+            Text("Nutrition Plans", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Breakfast" to breakfastTime, "Lunch" to lunchTime, "Dinner" to dinnerTime).forEach { (label, time) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(time, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Button(
+                onClick = onStart,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)
+            ) { Text("Start ${workout.name} →", fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
 // ---------- Train ----------
 
 @Composable
-private fun TrainScreen(age: String, goal: String, experience: String, days: String, equipment: String, onGoal: (String) -> Unit, onExperience: (String) -> Unit, onDays: (String) -> Unit, onEquipment: (String) -> Unit, planReady: Boolean, onCreate: () -> Unit, active: String, seconds: Int, running: Boolean, onStart: (String) -> Unit, onPause: () -> Unit, onFinish: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun TrainScreen(age: String, goal: String, experience: String, days: String, equipment: String, onGoal: (String) -> Unit, onExperience: (String) -> Unit, onDays: (String) -> Unit, onEquipment: (String) -> Unit, planReady: Boolean, onCreate: () -> Unit, active: String, seconds: Int, running: Boolean, filter: String, onFilter: (String) -> Unit, onPause: () -> Unit, onFinish: () -> Unit, onOpen: (Workout) -> Unit) {
+    val sessions = workoutLibrary
+        .filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }
+        .filter { filter == "All" || it.category == filter }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenHeader("TRAIN", "Find your rhythm.", "Choose a comfortable starting point.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
@@ -548,8 +800,10 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
             }
         }
         item { SectionLabel("EXPLORE SESSIONS") }
-        items(workoutLibrary.filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }) { w ->
-            Card(Modifier.fillMaxWidth().clickable { if (active.isBlank()) onStart(w.name) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        item { FilterRow(filter, onFilter) }
+        if (sessions.isEmpty()) item { Text("No sessions match this filter yet. Choose All to see everything.", color = Muted, fontSize = 13.sp) }
+        items(sessions) { w ->
+            Card(Modifier.fillMaxWidth().clickable { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -558,7 +812,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                         Spacer(Modifier.height(2.dp))
                         Text("${w.minutes} min • ${w.level}", color = Peach, fontSize = 13.sp)
                     }
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Start ${w.name}", tint = Coral, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(34.dp))
                 }
             }
         }
@@ -572,7 +826,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
 private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
     var meal by rememberSaveable { mutableStateOf("") }
     val fieldShape = RoundedCornerShape(14.dp)
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenHeader("FUEL", "Food that feels familiar.", "Balanced ideas shaped around your culture and preferences—not calorie counting.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
@@ -635,7 +889,7 @@ private fun localFoodIdeas(country: String, region: String): String {
 
 @Composable
 private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: List<Int>) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)) {
         item { ScreenHeader("PROGRESS", "Look how far you've come.", "Your check-ins are a record, not a rating.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
@@ -661,7 +915,7 @@ private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: Li
 
 @Composable
 private fun ProfileSummary(name: String, age: String, country: String, region: String, onRestart: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 110.dp)) {
         Spacer(Modifier.height(16.dp))
         BrandMark(64.dp); Spacer(Modifier.height(18.dp))
         Text("Your profile", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
