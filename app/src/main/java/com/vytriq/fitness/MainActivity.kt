@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -483,6 +484,71 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
                 Icon(Icons.Filled.Check, contentDescription = "Continue", tint = if (accepted) White else White.copy(alpha = .35f))
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
+    val fieldShape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxSize().background(Ink).systemBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+        BrandMark()
+        Spacer(Modifier.height(18.dp))
+        Text("Your account", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Let's set up your VYTRIQ profile.", color = Muted, fontSize = 15.sp)
+        Spacer(Modifier.height(20.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Sign in with Google", color = White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = age, onValueChange = { onAge(it.filter(Char::isDigit).take(3)) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = country, onValueChange = onCountry, label = { Text("Country") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onContinue,
+            enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Panel, disabledContentColor = Muted)
+        ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
+    val titles = listOf("Your home, at a glance", "Train your way", "Fuel with familiar foods", "Progress without pressure")
+    val descriptions = listOf("Your name, weekly activity graph and simple daily check-ins live here.", "Build a routine from your experience, schedule and available equipment—or pick a session.", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas.", "Track consistency over time. Your progress is information, not a judgement.")
+    val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart)
+    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("QUICK TOUR  •  ${page + 1}/4", color = Coral, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) { i ->
+                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Coral else Raised))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(Panel), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Peach, modifier = Modifier.size(54.dp)) }
+        Spacer(Modifier.height(24.dp))
+        Text(titles[page.coerceIn(0, 3)], color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(descriptions[page.coerceIn(0, 3)], color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
+        Spacer(Modifier.height(26.dp))
+        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
+        TextButton(onClick = onDone) { Text("Skip tour", color = Muted) }
     }
 }
 
