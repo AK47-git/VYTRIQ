@@ -1,6 +1,7 @@
 package com.vytriq.fitness
 
 import android.content.Context
+import android.app.TimePickerDialog
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.vytriq.fitness.reminders.ReminderScheduler
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -73,6 +76,11 @@ private fun weekKey(): Int {
     val d = LocalDate.now()
     return d.get(IsoFields.WEEK_BASED_YEAR) * 100 + d.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
 }
+
+private fun todayIso(): String = LocalDate.now().toString()
+private fun yesterdayIso(): String = LocalDate.now().minusDays(1).toString()
+private fun parseHm(s: String, fallback: String): LocalTime =
+    runCatching { LocalTime.parse(s) }.getOrElse { LocalTime.parse(fallback) }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,13 +138,35 @@ private fun VytriqApp() {
         }
     }
 
+    // Reminder times (HH:mm), custom workouts, last-session tracking and weekly check-in. All persisted.
+    var workoutTime by rememberSaveable { mutableStateOf(prefs.getString("workout_time", "18:00") ?: "18:00") }
+    var breakfastTime by rememberSaveable { mutableStateOf(prefs.getString("breakfast_time", "08:00") ?: "08:00") }
+    var lunchTime by rememberSaveable { mutableStateOf(prefs.getString("lunch_time", "13:00") ?: "13:00") }
+    var dinnerTime by rememberSaveable { mutableStateOf(prefs.getString("dinner_time", "19:30") ?: "19:30") }
+    val customWorkouts = remember { mutableStateListOf<String>().apply {
+        val old = prefs.getString("custom_workouts", "") ?: ""
+        if (old.isNotBlank()) addAll(old.split("|").filter { it.isNotBlank() })
+    } }
+    var lastSessionName by rememberSaveable { mutableStateOf(prefs.getString("last_session_name", "") ?: "") }
+    var lastSessionDate by rememberSaveable { mutableStateOf(prefs.getString("last_session_date", "") ?: "") }
+    var lastSessionDone by rememberSaveable { mutableStateOf(prefs.getBoolean("last_session_done", true)) }
+    var weeklyCheckinWeek by rememberSaveable { mutableIntStateOf(prefs.getInt("weekly_checkin_week", 0)) }
+    var weeklyCheckinAnswer by rememberSaveable { mutableStateOf(prefs.getString("weekly_checkin_answer", "") ?: "") }
+
     fun persist() {
         prefs.edit().putInt("stage", stage).putString("name", name).putString("age", age)
             .putString("country", country).putString("region", region)
             .putString("dietary", dietary).putString("allergies", allergies)
             .putInt("water", water).putInt("movement", movement)
             .putInt("week_key", weekKey()).putString("week_data", weekly.joinToString(","))
-            .putString("meals", meals.joinToString("\n")).apply()
+            .putString("meals", meals.joinToString("\n"))
+            .putString("workout_time", workoutTime).putString("breakfast_time", breakfastTime)
+            .putString("lunch_time", lunchTime).putString("dinner_time", dinnerTime)
+            .putString("custom_workouts", customWorkouts.joinToString("|"))
+            .putString("last_session_name", lastSessionName).putString("last_session_date", lastSessionDate)
+            .putBoolean("last_session_done", lastSessionDone)
+            .putInt("weekly_checkin_week", weeklyCheckinWeek).putString("weekly_checkin_answer", weeklyCheckinAnswer)
+            .apply()
     }
     fun addMinutes(m: Int) {
         movement += m
@@ -144,8 +174,27 @@ private fun VytriqApp() {
         weekly[i] = weekly[i] + m
         persist()
     }
+    // Starts a session from Train, a custom workout or the detail screen. Never overwrites a running session.
+    fun startSession(workout: String) {
+        selectedWorkout = null
+        tab = 1
+        if (activeWorkout.isNotBlank()) return
+        activeWorkout = workout; seconds = 0; running = true
+        lastSessionName = workout; lastSessionDate = todayIso(); lastSessionDone = false
+        persist()
+    }
     LaunchedEffect(running, activeWorkout) {
         while (running && activeWorkout.isNotBlank()) { delay(1000); seconds++ }
+    }
+    // Reschedule reminders once onboarding is done and whenever a reminder time changes.
+    LaunchedEffect(stage, workoutTime, breakfastTime, lunchTime, dinnerTime) {
+        if (stage >= 3) {
+            ReminderScheduler.scheduleDaily(context, 1, "workout", "Workout time", "Your VYTRIQ session is ready.", parseHm(workoutTime, "18:00"))
+            ReminderScheduler.scheduleDaily(context, 2, "breakfast", "Breakfast", "Time for a balanced breakfast.", parseHm(breakfastTime, "08:00"))
+            ReminderScheduler.scheduleDaily(context, 3, "lunch", "Lunch", "Time for a balanced lunch.", parseHm(lunchTime, "13:00"))
+            ReminderScheduler.scheduleDaily(context, 4, "dinner", "Dinner", "Time for a balanced dinner.", parseHm(dinnerTime, "19:30"))
+            ReminderScheduler.scheduleWeekly(context, 5, "weekly_review", "Weekly check-in", "Did you hit your targets this week?", DayOfWeek.SUNDAY, LocalTime.of(18, 0))
+        }
     }
 
     if (stage == 0) {
@@ -167,12 +216,6 @@ private fun VytriqApp() {
         return
     }
 
-    // Reminder times live in prefs (read-only here; defaults used when unset).
-    val workoutTime = prefs.getString("workout_time", "07:00") ?: "07:00"
-    val breakfastTime = prefs.getString("breakfast_time", "08:00") ?: "08:00"
-    val lunchTime = prefs.getString("lunch_time", "13:00") ?: "13:00"
-    val dinnerTime = prefs.getString("dinner_time", "20:00") ?: "20:00"
-
     Scaffold(containerColor = Ink) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(Ink).statusBarsPadding()) {
             BackHandler(enabled = selectedWorkout != null) { selectedWorkout = null }
@@ -181,23 +224,25 @@ private fun VytriqApp() {
                 WorkoutDetailScreen(
                     workout = detail,
                     onBack = { selectedWorkout = null },
-                    onStart = {
-                        // Never overwrite a session that is already running.
-                        if (activeWorkout.isBlank()) { activeWorkout = detail.name; seconds = 0; running = true }
-                        selectedWorkout = null
-                        tab = 1
-                    },
+                    onStart = { startSession(detail.name) },
                     breakfastTime = breakfastTime, lunchTime = lunchTime, dinnerTime = dinnerTime
                 )
             } else {
                 when (tab) {
                     0 -> HomeScreen(
                         name = name, water = water, weekly = weekly,
-                        activeWorkout = activeWorkout, seconds = seconds,
                         overviewFilter = overviewFilter, onFilter = { overviewFilter = it },
                         workoutTime = workoutTime, breakfastTime = breakfastTime, lunchTime = lunchTime, dinnerTime = dinnerTime,
+                        lastSessionName = lastSessionName, lastSessionDate = lastSessionDate, lastSessionDone = lastSessionDone,
+                        weeklyCheckinWeek = weeklyCheckinWeek, weeklyCheckinAnswer = weeklyCheckinAnswer,
                         onWater = { water += 1; persist() }, onMove = { addMinutes(10) },
-                        onTrain = { tab = 1 }, onResume = { tab = 1 }, onProgress = { tab = 3 },
+                        onTrain = { tab = 1 }, onProgress = { tab = 3 },
+                        onResumeLast = {
+                            if (activeWorkout.isBlank()) { activeWorkout = lastSessionName; seconds = 0; running = true }
+                            tab = 1; persist()
+                        },
+                        onMarkDone = { lastSessionDone = true; persist() },
+                        onCheckin = { answer -> weeklyCheckinWeek = weekKey(); weeklyCheckinAnswer = answer; persist() },
                         onOpenWorkout = { selectedWorkout = it },
                         onPlayCategory = { overviewFilter = it; tab = 1 }
                     )
@@ -209,12 +254,23 @@ private fun VytriqApp() {
                         active = activeWorkout, seconds = seconds, running = running,
                         filter = overviewFilter, onFilter = { overviewFilter = it },
                         onPause = { running = !running },
-                        onFinish = { running = false; addMinutes((seconds / 60).coerceAtLeast(1)); activeWorkout = ""; seconds = 0 },
-                        onOpen = { selectedWorkout = it }
+                        onFinish = {
+                            running = false; addMinutes((seconds / 60).coerceAtLeast(1)); activeWorkout = ""; seconds = 0
+                            lastSessionDone = true; persist()
+                        },
+                        onOpen = { selectedWorkout = it },
+                        workoutTime = workoutTime, onWorkoutTime = { workoutTime = it; persist() },
+                        customWorkouts = customWorkouts,
+                        onAddCustom = { customWorkouts.add(it.replace("|", "/")); persist() },
+                        onRemoveCustom = { customWorkouts.remove(it); persist() },
+                        onStartSession = { startSession(it) }
                     )
                     2 -> FuelScreen(country, { country = it }, region, { region = it }, dietary, { dietary = it },
                         allergies, { allergies = it }, customDiet, { customDiet = it; persist() }, meals,
-                        onAdd = { meals.add(0, it); persist() }, onRemove = { meals.remove(it); persist() })
+                        onAdd = { meals.add(0, it); persist() }, onRemove = { meals.remove(it); persist() },
+                        breakfastTime = breakfastTime, onBreakfast = { breakfastTime = it; persist() },
+                        lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
+                        dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
                     3 -> ProgressScreen(water, movement, meals.size, weekly)
                     else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
                 }
@@ -340,6 +396,26 @@ private fun weeklyCaption(values: List<Int>): String {
 }
 
 // ---------- Shared new building blocks (dashboard, detail, nav) ----------
+
+// Tappable time row: opens the Android time picker and returns "HH:mm".
+@Composable
+private fun TimePickerRow(label: String, time: String, onChange: (String) -> Unit) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised)
+            .clickable {
+                val t = parseHm(time, "00:00")
+                TimePickerDialog(context, { _, h, m -> onChange("%02d:%02d".format(h, m)) }, t.hour, t.minute, true).show()
+            }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(time, color = Peach, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
 
 // Placeholder "photo": dark vertical gradient with a large faint icon.
 @Composable
@@ -486,17 +562,84 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
     }
 }
 
+@Composable
+private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
+    val fieldShape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxSize().background(Ink).systemBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+        BrandMark()
+        Spacer(Modifier.height(18.dp))
+        Text("Your account", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Let's set up your VYTRIQ profile.", color = Muted, fontSize = 15.sp)
+        Spacer(Modifier.height(20.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Sign in with Google", color = White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = age, onValueChange = { onAge(it.filter(Char::isDigit).take(3)) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = country, onValueChange = onCountry, label = { Text("Country") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onContinue,
+            enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Panel, disabledContentColor = Muted)
+        ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
+    val titles = listOf("Your home, at a glance", "Train your way", "Fuel with familiar foods", "Progress without pressure")
+    val descriptions = listOf("Your name, weekly activity graph and simple daily check-ins live here.", "Build a routine from your experience, schedule and available equipment—or pick a session.", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas.", "Track consistency over time. Your progress is information, not a judgement.")
+    val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart)
+    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("QUICK TOUR  •  ${page + 1}/4", color = Coral, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) { i ->
+                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Coral else Raised))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(Panel), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Peach, modifier = Modifier.size(54.dp)) }
+        Spacer(Modifier.height(24.dp))
+        Text(titles[page.coerceIn(0, 3)], color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(descriptions[page.coerceIn(0, 3)], color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
+        Spacer(Modifier.height(26.dp))
+        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
+        TextButton(onClick = onDone) { Text("Skip tour", color = Muted) }
+    }
+}
+
 // ---------- Home ----------
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     name: String, water: Int, weekly: List<Int>,
-    activeWorkout: String, seconds: Int,
     overviewFilter: String, onFilter: (String) -> Unit,
     workoutTime: String, breakfastTime: String, lunchTime: String, dinnerTime: String,
+    lastSessionName: String, lastSessionDate: String, lastSessionDone: Boolean,
+    weeklyCheckinWeek: Int, weeklyCheckinAnswer: String,
     onWater: () -> Unit, onMove: () -> Unit,
-    onTrain: () -> Unit, onResume: () -> Unit, onProgress: () -> Unit,
+    onTrain: () -> Unit, onProgress: () -> Unit,
+    onResumeLast: () -> Unit, onMarkDone: () -> Unit, onCheckin: (String) -> Unit,
     onOpenWorkout: (Workout) -> Unit, onPlayCategory: (String) -> Unit
 ) {
     var showReminders by remember { mutableStateOf(false) }
@@ -534,21 +677,24 @@ private fun HomeScreen(
                 }
             }
         }
-        // Resume card (highest priority after header)
-        if (activeWorkout.isNotBlank()) {
+        // Resume card (highest priority after header): unfinished session from today or yesterday.
+        val showResume = !lastSessionDone && lastSessionName.isNotBlank() &&
+            (lastSessionDate == todayIso() || lastSessionDate == yesterdayIso())
+        if (showResume) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("RESUME SESSION", color = Peach, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        SectionLabel("RESUME YOUR WORKOUT")
+                        Spacer(Modifier.height(8.dp))
+                        Text("You didn't finish \"$lastSessionName\" yet.", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text(activeWorkout, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Coral, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = onResume, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
+                        Text("Pick it up where you left off, or log it as done.", color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Button(onClick = onResumeLast, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
-                            Text("Resume workout", fontWeight = FontWeight.Bold)
+                            Text("Resume $lastSessionName →", fontWeight = FontWeight.Bold)
                         }
+                        TextButton(onClick = onMarkDone, modifier = Modifier.align(Alignment.End)) { Text("Mark as done", color = Muted) }
                     }
                 }
             }
@@ -604,21 +750,31 @@ private fun HomeScreen(
                 }
             }
         }
-        // Sunday check-in card
+        // Sunday end-of-week check-in
         if (isSunday) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("WEEKLY CHECK-IN", color = Coral, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Sunday reflection", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text("You logged ${weekly.sum()} min of movement this week. Notice how it felt, not how it scored.",
-                            color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
-                        Spacer(Modifier.height(14.dp))
-                        Button(onClick = onProgress, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
-                            Text("Review my week", fontWeight = FontWeight.Bold)
+                        Text("SUNDAY CHECK-IN", color = Coral, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Spacer(Modifier.height(8.dp))
+                        if (weeklyCheckinWeek == weekKey()) {
+                            Text(
+                                if (weeklyCheckinAnswer == "yes") "You said you hit your targets this week. Nice work."
+                                else "You said you didn't quite hit them. That's information, not a failure — let's adjust.",
+                                color = White, fontSize = 16.sp, lineHeight = 22.sp
+                            )
+                        } else {
+                            Text("Did you hit what you were aiming for this week?", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { onCheckin("yes") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
+                                    Text("Yes, I did", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(onClick = { onCheckin("no") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                                    Text("Not quite", color = White)
+                                }
+                            }
                         }
                     }
                 }
@@ -756,7 +912,41 @@ private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: (
 // ---------- Train ----------
 
 @Composable
-private fun TrainScreen(age: String, goal: String, experience: String, days: String, equipment: String, onGoal: (String) -> Unit, onExperience: (String) -> Unit, onDays: (String) -> Unit, onEquipment: (String) -> Unit, planReady: Boolean, onCreate: () -> Unit, active: String, seconds: Int, running: Boolean, filter: String, onFilter: (String) -> Unit, onPause: () -> Unit, onFinish: () -> Unit, onOpen: (Workout) -> Unit) {
+private fun CustomWorkoutBuilder(customWorkouts: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+    var newName by rememberSaveable { mutableStateOf("") }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("CREATE YOUR OWN WORKOUT", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+            OutlinedTextField(
+                value = newName, onValueChange = { newName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Workout name") }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = fieldColors()
+            )
+            Button(
+                onClick = { onAdd(newName.trim()); newName = "" },
+                enabled = newName.isNotBlank(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Raised, disabledContentColor = Muted)
+            ) { Text("Add", fontWeight = FontWeight.Bold) }
+            customWorkouts.forEach { c ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised)
+                        .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(c, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onRemove(c) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $c", tint = Muted) }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun TrainScreen(age: String, goal: String, experience: String, days: String, equipment: String, onGoal: (String) -> Unit, onExperience: (String) -> Unit, onDays: (String) -> Unit, onEquipment: (String) -> Unit, planReady: Boolean, onCreate: () -> Unit, active: String, seconds: Int, running: Boolean, filter: String, onFilter: (String) -> Unit, onPause: () -> Unit, onFinish: () -> Unit, onOpen: (Workout) -> Unit, workoutTime: String, onWorkoutTime: (String) -> Unit, customWorkouts: List<String>, onAddCustom: (String) -> Unit, onRemoveCustom: (String) -> Unit, onStartSession: (String) -> Unit) {
     val sessions = workoutLibrary
         .filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }
         .filter { filter == "All" || it.category == filter }
@@ -770,6 +960,9 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                     ChoiceRow("Experience", listOf("New to exercise", "Some experience", "Experienced"), experience, onExperience)
                     ChoiceRow("Schedule", listOf("2 days", "3 days", "4 days", "5 days"), days, onDays)
                     ChoiceRow("Equipment", listOf("No equipment", "Home basics", "Gym access"), equipment, onEquipment)
+                    SectionLabel("WORKOUT START TIME")
+                    TimePickerRow("Remind me at", workoutTime, onWorkoutTime)
+                    Text("We'll send a reminder at this time each day. You can change it any time.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                     Button(onClick = onCreate, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Build my routine", fontWeight = FontWeight.Bold) }
                     if (planReady) {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp)) {
@@ -799,8 +992,23 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                 }
             }
         }
+        item { CustomWorkoutBuilder(customWorkouts, onAddCustom, onRemoveCustom) }
         item { SectionLabel("EXPLORE SESSIONS") }
         item { FilterRow(filter, onFilter) }
+        items(customWorkouts) { c ->
+            Card(Modifier.fillMaxWidth().clickable { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Filled.Star, 48.dp); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Your custom session", color = Muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Tap to start", color = Peach, fontSize = 13.sp)
+                    }
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Start $c", tint = Coral, modifier = Modifier.size(34.dp))
+                }
+            }
+        }
         if (sessions.isEmpty()) item { Text("No sessions match this filter yet. Choose All to see everything.", color = Muted, fontSize = 13.sp) }
         items(sessions) { w ->
             Card(Modifier.fillMaxWidth().clickable { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
@@ -823,11 +1031,22 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
 // ---------- Fuel ----------
 
 @Composable
-private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit) {
     var meal by rememberSaveable { mutableStateOf("") }
     val fieldShape = RoundedCornerShape(14.dp)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenHeader("FUEL", "Food that feels familiar.", "Balanced ideas shaped around your culture and preferences—not calorie counting.") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("MEAL TIMES & REMINDERS", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                    Text("Pick when you eat. We'll nudge you at those times so your routine holds.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    TimePickerRow("Breakfast", breakfastTime, onBreakfast)
+                    TimePickerRow("Lunch", lunchTime, onLunch)
+                    TimePickerRow("Dinner", dinnerTime, onDinner)
+                }
+            }
+        }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
