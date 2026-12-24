@@ -283,6 +283,118 @@ private fun VytriqApp() {
     }
 }
 
+// ---------- Shared building blocks ----------
+
+@Composable
+private fun BrandMark(size: Dp = 52.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Coral.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+        Text("V", color = Coral, fontSize = (size.value * .62f).sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun IconTile(icon: ImageVector, size: Dp = 46.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Coral.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Coral, modifier = Modifier.size(size * .5f))
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun ScreenHeader(kicker: String, title: String, subtitle: String) {
+    Column {
+        Text(kicker, color = Coral, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(title, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Coral, focusedLabelColor = Coral, cursorColor = Coral,
+    unfocusedBorderColor = Muted.copy(alpha = .5f), unfocusedLabelColor = Muted,
+    focusedTextColor = White, unfocusedTextColor = White
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceRow(label: String, choices: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column {
+        Text(label, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(6.dp))
+        // FlowRow wraps chips onto new lines instead of squeezing them
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            choices.forEach { choice ->
+                FilterChip(
+                    selected = selected == choice,
+                    onClick = { onSelect(choice) },
+                    label = { Text(choice, fontSize = 13.sp, maxLines = 1) },
+                    leadingIcon = if (selected == choice) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = White,
+                        selectedContainerColor = Coral, selectedLabelColor = Ink, selectedLeadingIconColor = Ink
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Metric(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(value, color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(unit, color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun FeatureTile(title: String, detail: String, icon: ImageVector) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(icon, 42.dp); Spacer(Modifier.width(14.dp))
+        Column { Text(title, color = Peach, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp); Text(detail, color = White, fontSize = 14.sp) }
+    }
+}
+
+// Bar chart of movement minutes for Mon..Sun, today highlighted. Real data, not placeholders.
+@Composable
+private fun WeeklyChart(values: List<Int>) {
+    val today = todayIndex()
+    val maxV = (values.maxOrNull() ?: 0).coerceAtLeast(30).toFloat()
+    Row(Modifier.fillMaxWidth().height(132.dp), verticalAlignment = Alignment.Bottom) {
+        listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
+            val v = values.getOrElse(i) { 0 }
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                Box(
+                    Modifier.width(20.dp).height(maxOf(6f, 96f * v / maxV).dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (v > 0) Coral else Raised)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(d, color = if (i == today) Coral else Muted, fontSize = 12.sp, fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+private fun weeklyCaption(values: List<Int>): String {
+    val total = values.sum()
+    return if (total == 0) "No movement logged yet this week. Log a walk or finish a session and your bars will appear here."
+    else "$total min of movement this week. Every bit counts."
+}
+
 // ---------- Shared new building blocks (dashboard, detail, nav) ----------
 
 // Tappable time row: opens the Android time picker and returns "HH:mm".
