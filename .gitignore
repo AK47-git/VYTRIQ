@@ -1,0 +1,22 @@
+# Build outputs
+build/
+.gradle/
+**/build/
+*.apk
+*.aab
+
+# Local config and secrets
+local.properties
+*.keystore
+*.jks
+.env
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+
+# Node / backend artifacts
+node_modules/
+backend/neon-function/dist/
+backend/neon-function/deploy.zip.b64
