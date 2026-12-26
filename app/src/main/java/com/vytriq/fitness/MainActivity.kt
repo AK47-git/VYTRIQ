@@ -785,8 +785,6 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Reveal(2) { GoogleSignInCard(googleEmail, signingIn, signInError, onGoogleSignIn) }
-            Spacer(Modifier.height(16.dp))
             Reveal(3) {
                 OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
             }
@@ -1434,20 +1432,6 @@ private fun ProfileSummary(name: String, age: String, country: String, region: S
             }
         }
         Spacer(Modifier.height(16.dp))
-        Reveal(2) {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    SectionLabel("GOOGLE ACCOUNT")
-                    Spacer(Modifier.height(6.dp))
-                    if (googleEmail.isNotBlank()) {
-                        Text(googleEmail, color = TextPrimary, fontSize = 15.sp)
-                        TextButton(onClick = onSignOut) { Text("Sign out", color = Primary) }
-                    } else {
-                        Text("Not signed in. You can sign in with Google from the Profile setup screen.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(16.dp))
         Reveal(3) {
             Row(
