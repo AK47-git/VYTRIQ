@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import com.vytriq.fitness.reminders.ReminderScheduler
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
@@ -45,13 +47,15 @@ import java.time.LocalTime
 import java.time.temporal.IsoFields
 
 // Brand colors (unchanged)
-private val Ink = Color(0xFF17191D)
-private val Panel = Color(0xFF252930)
-private val Raised = Color(0xFF303640)
-private val Coral = Color(0xFFFF795E)
-private val Peach = Color(0xFFFFB18E)
-private val Muted = Color(0xFF9BA2AD)
-private val White = Color(0xFFF6F7F9)
+// VYTRIQ brand palette (dark / athletic / premium)
+private val AppBg = Color(0xFF101318)        // primary background
+private val CardBg = Color(0xFF1B2029)       // card background
+private val ElevatedBg = Color(0xFF262D3A)   // raised surfaces (derived between card and text tones)
+private val Primary = Color(0xFF3478F6)      // primary blue: buttons, active icons, highlights
+private val Accent = Color(0xFF8B5CF6)       // violet accent: labels and secondary highlights
+private val Success = Color(0xFF22C7A5)      // success / progress
+private val TextMuted = Color(0xFF9AA3B2)    // muted text (derived)
+private val TextPrimary = Color(0xFFF1F3F7)  // primary text
 
 private data class Workout(val name: String, val detail: String, val minutes: Int, val level: String, val icon: ImageVector, val category: String = "Body")
 private val overviewChips = listOf("All", "Cardio", "Strength", "Mobility", "Legs", "Body")
@@ -92,8 +96,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VytriqTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Coral, secondary = Peach, background = Ink, surface = Panel,
-        onPrimary = Ink, onBackground = White, onSurface = White
+        primary = Primary, secondary = Accent, background = AppBg, surface = CardBg,
+        onPrimary = TextPrimary, onBackground = TextPrimary, onSurface = TextPrimary
     ), content = content)
 }
 
@@ -216,8 +220,8 @@ private fun VytriqApp() {
         return
     }
 
-    Scaffold(containerColor = Ink) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).background(Ink).statusBarsPadding()) {
+    Scaffold(containerColor = AppBg) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).background(AppBg).statusBarsPadding()) {
             BackHandler(enabled = selectedWorkout != null) { selectedWorkout = null }
             val detail = selectedWorkout
             if (detail != null) {
@@ -287,46 +291,61 @@ private fun VytriqApp() {
 
 @Composable
 private fun BrandMark(size: Dp = 52.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Coral.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-        Text("V", color = Coral, fontSize = (size.value * .62f).sp, fontWeight = FontWeight.Black)
+    // The VYTRIQ logo (res/drawable-nodpi/ic_vytriq.png)
+    Image(
+        painter = painterResource(R.drawable.ic_vytriq),
+        contentDescription = "VYTRIQ logo",
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size / 3))
+    )
+}
+
+// Onboarding hero: the full VYTRIQ logo on the brand gradient.
+@Composable
+private fun HeroLogo(modifier: Modifier) {
+    Box(modifier.background(Brush.verticalGradient(0f to CardBg, 1f to AppBg)), contentAlignment = Alignment.Center) {
+        Image(
+            painter = painterResource(R.drawable.ic_vytriq),
+            contentDescription = "VYTRIQ logo",
+            modifier = Modifier.size(220.dp)
+        )
     }
 }
 
 @Composable
 private fun IconTile(icon: ImageVector, size: Dp = 46.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Coral.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = Coral, modifier = Modifier.size(size * .5f))
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(Primary.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(size * .5f))
     }
 }
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text, color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+    Text(text, color = TextMuted, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
 private fun ScreenHeader(kicker: String, title: String, subtitle: String) {
     Column {
-        Text(kicker, color = Coral, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
+        Text(kicker, color = Primary, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 13.sp)
         Spacer(Modifier.height(2.dp))
-        Text(title, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+        Text(title, color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
         Spacer(Modifier.height(4.dp))
-        Text(subtitle, color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(subtitle, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Coral, focusedLabelColor = Coral, cursorColor = Coral,
-    unfocusedBorderColor = Muted.copy(alpha = .5f), unfocusedLabelColor = Muted,
-    focusedTextColor = White, unfocusedTextColor = White
+    focusedBorderColor = Primary, focusedLabelColor = Primary, cursorColor = Primary,
+    unfocusedBorderColor = TextMuted.copy(alpha = .5f), unfocusedLabelColor = TextMuted,
+    focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceRow(label: String, choices: List<String>, selected: String, onSelect: (String) -> Unit) {
     Column {
-        Text(label, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(6.dp))
         // FlowRow wraps chips onto new lines instead of squeezing them
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -339,8 +358,8 @@ private fun ChoiceRow(label: String, choices: List<String>, selected: String, on
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
                     colors = FilterChipDefaults.filterChipColors(
-                        labelColor = White,
-                        selectedContainerColor = Coral, selectedLabelColor = Ink, selectedLeadingIconColor = Ink
+                        labelColor = TextPrimary,
+                        selectedContainerColor = Primary, selectedLabelColor = TextPrimary, selectedLeadingIconColor = TextPrimary
                     )
                 )
             }
@@ -350,21 +369,21 @@ private fun ChoiceRow(label: String, choices: List<String>, selected: String, on
 
 @Composable
 private fun Metric(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(14.dp)) {
-            Text(title, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(title, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
-            Text(value, color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(unit, color = Muted, fontSize = 12.sp)
+            Text(value, color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(unit, color = TextMuted, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
 private fun FeatureTile(title: String, detail: String, icon: ImageVector) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(CardBg).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile(icon, 42.dp); Spacer(Modifier.width(14.dp))
-        Column { Text(title, color = Peach, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp); Text(detail, color = White, fontSize = 14.sp) }
+        Column { Text(title, color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp); Text(detail, color = TextPrimary, fontSize = 14.sp) }
     }
 }
 
@@ -380,10 +399,10 @@ private fun WeeklyChart(values: List<Int>) {
                 Box(
                     Modifier.width(20.dp).height(maxOf(6f, 96f * v / maxV).dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(if (v > 0) Coral else Raised)
+                        .background(if (v > 0) Primary else ElevatedBg)
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(d, color = if (i == today) Coral else Muted, fontSize = 12.sp, fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal)
+                Text(d, color = if (i == today) Primary else TextMuted, fontSize = 12.sp, fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
@@ -402,7 +421,7 @@ private fun weeklyCaption(values: List<Int>): String {
 private fun TimePickerRow(label: String, time: String, onChange: (String) -> Unit) {
     val context = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg)
             .clickable {
                 val t = parseHm(time, "00:00")
                 TimePickerDialog(context, { _, h, m -> onChange("%02d:%02d".format(h, m)) }, t.hour, t.minute, true).show()
@@ -410,18 +429,18 @@ private fun TimePickerRow(label: String, time: String, onChange: (String) -> Uni
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
-        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(time, color = Peach, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(time, color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 // Placeholder "photo": dark vertical gradient with a large faint icon.
 @Composable
 private fun HeroArt(modifier: Modifier, icon: ImageVector, iconSize: Dp) {
-    Box(modifier.background(Brush.verticalGradient(0f to Panel, 1f to Ink)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = Coral.copy(alpha = .25f), modifier = Modifier.size(iconSize))
+    Box(modifier.background(Brush.verticalGradient(0f to CardBg, 1f to AppBg)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Primary.copy(alpha = .25f), modifier = Modifier.size(iconSize))
     }
 }
 
@@ -429,12 +448,12 @@ private fun HeroArt(modifier: Modifier, icon: ImageVector, iconSize: Dp) {
 private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) Color.Transparent else Raised)
-            .border(1.dp, if (selected) Coral else Color.Transparent, RoundedCornerShape(50))
+            .background(if (selected) Color.Transparent else ElevatedBg)
+            .border(1.dp, if (selected) Primary else Color.Transparent, RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable(onClick = onClick)
     ) {
-        Text(label, color = if (selected) Coral else Muted, fontSize = 13.sp,
+        Text(label, color = if (selected) Primary else TextMuted, fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
@@ -450,30 +469,30 @@ private fun FilterRow(selected: String, onSelect: (String) -> Unit) {
 private fun PhotoCard(modifier: Modifier, icon: ImageVector, kicker: String, title: String, onPlay: () -> Unit) {
     Box(
         modifier.height(150.dp).clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(0f to Panel, 1f to Raised))
+            .background(Brush.verticalGradient(0f to CardBg, 1f to ElevatedBg))
             .clickable(onClick = onPlay)
     ) {
-        Icon(icon, contentDescription = null, tint = Coral.copy(alpha = .3f), modifier = Modifier.align(Alignment.Center).size(52.dp))
+        Icon(icon, contentDescription = null, tint = Primary.copy(alpha = .3f), modifier = Modifier.align(Alignment.Center).size(52.dp))
         Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-            Text(kicker, color = Peach, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text(title, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(kicker, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(12.dp).size(32.dp).clip(CircleShape).background(Coral),
+            Modifier.align(Alignment.BottomEnd).padding(12.dp).size(32.dp).clip(CircleShape).background(Primary),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play $title", tint = Ink, modifier = Modifier.size(18.dp)) }
+        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play $title", tint = TextPrimary, modifier = Modifier.size(18.dp)) }
     }
 }
 
 @Composable
 private fun InfoPill(icon: ImageVector, text: String) {
     Row(
-        Modifier.clip(RoundedCornerShape(20.dp)).background(Raised).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(20.dp)).background(ElevatedBg).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Coral, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = White, fontSize = 13.sp)
+        Text(text, color = TextPrimary, fontSize = 13.sp)
     }
 }
 
@@ -483,12 +502,12 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
     val labels = listOf("Home", "Train", "Fuel", "Progress", "Profile")
     val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart, Icons.Filled.Person)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(28.dp)).background(Panel).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(28.dp)).background(CardBg).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         labels.forEachIndexed { i, label ->
             val active = tab == i
-            val tint = if (active) Coral else Muted
+            val tint = if (active) Primary else TextMuted
             Column(
                 Modifier.weight(1f).fillMaxHeight().clickable { onTab(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -496,7 +515,7 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
             ) {
                 Box(
                     Modifier.width(40.dp).height(28.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Coral.copy(alpha = .15f) else Color.Transparent),
+                        .background(if (active) Primary.copy(alpha = .15f) else Color.Transparent),
                     contentAlignment = Alignment.Center
                 ) { Icon(icons[i], contentDescription = label, tint = tint, modifier = Modifier.size(24.dp)) }
                 Text(label, color = tint, fontSize = 11.sp, maxLines = 1,
@@ -511,52 +530,52 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
 @Composable
 private fun WelcomeScreen(onContinue: () -> Unit) {
     var accepted by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding()) {
-        // Hero: 40% of the screen, gradient fades into Ink below it.
-        HeroArt(Modifier.fillMaxWidth().weight(0.4f), Icons.Filled.FitnessCenter, 160.dp)
+    Column(Modifier.fillMaxSize().background(AppBg).systemBarsPadding()) {
+        // Hero: 40% of the screen, gradient fades into AppBg below it.
+        HeroLogo(Modifier.fillMaxWidth().weight(0.4f))
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
             Text(
                 "AI-Driven Fitness, Tailored for Just You",
-                color = White, fontSize = 38.sp, fontWeight = FontWeight.Black,
+                color = TextPrimary, fontSize = 38.sp, fontWeight = FontWeight.Black,
                 lineHeight = 42.sp, letterSpacing = (-0.5).sp
             )
             Spacer(Modifier.height(14.dp))
             Text(
                 "Our app offers personalized workout plans, tailored nutrition advice, and real-time progress tracking.",
-                color = White.copy(alpha = .7f), fontSize = 15.sp, lineHeight = 22.sp
+                color = TextPrimary.copy(alpha = .7f), fontSize = 15.sp, lineHeight = 22.sp
             )
             Spacer(Modifier.height(16.dp))
             Text(
                 "Please read and accept the Terms of Use and Privacy Notice. VYTRIQ is a wellbeing companion, not medical advice. Share only information you are comfortable providing. If you are under 18, involve a parent or guardian in health decisions.",
-                color = Muted, fontSize = 12.sp, lineHeight = 17.sp
+                color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp
             )
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = accepted,
                     onCheckedChange = { accepted = it },
-                    colors = CheckboxDefaults.colors(checkedColor = Coral, checkmarkColor = Ink)
+                    colors = CheckboxDefaults.colors(checkedColor = Primary, checkmarkColor = TextPrimary)
                 )
-                Text("I agree to Terms & Privacy Notice", color = White, fontSize = 13.sp)
+                Text("I agree to Terms & Privacy Notice", color = TextPrimary, fontSize = 13.sp)
             }
             Spacer(Modifier.height(16.dp))
         }
         // Bottom action bar (pinned, not scrolled)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).height(64.dp)
-                .clip(RoundedCornerShape(20.dp)).background(Panel).padding(horizontal = 8.dp),
+                .clip(RoundedCornerShape(20.dp)).background(CardBg).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Coral), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.DoubleArrow, contentDescription = null, tint = Ink)
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.DoubleArrow, contentDescription = null, tint = TextPrimary)
             }
-            Text("Swipe to Explore", color = White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text("Swipe to Explore", color = TextPrimary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Raised)
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(ElevatedBg)
                     .clickable(enabled = accepted, onClick = onContinue),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Check, contentDescription = "Continue", tint = if (accepted) White else White.copy(alpha = .35f))
+                Icon(Icons.Filled.Check, contentDescription = "Continue", tint = if (accepted) TextPrimary else TextPrimary.copy(alpha = .35f))
             }
         }
     }
@@ -566,20 +585,20 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
 private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
     val fieldShape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.fillMaxSize().background(Ink).systemBarsPadding().imePadding()
+        Modifier.fillMaxSize().background(AppBg).systemBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(24.dp)
     ) {
         Spacer(Modifier.height(16.dp))
         BrandMark()
         Spacer(Modifier.height(18.dp))
-        Text("Your account", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Let's set up your VYTRIQ profile.", color = Muted, fontSize = 15.sp)
+        Text("Your account", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Let's set up your VYTRIQ profile.", color = TextMuted, fontSize = 15.sp)
         Spacer(Modifier.height(20.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Sign in with Google", color = White, fontWeight = FontWeight.Bold)
+                Text("Sign in with Google", color = TextPrimary, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
-                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -596,7 +615,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
             enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().height(54.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Panel, disabledContentColor = Muted)
+            colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
         ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(16.dp))
     }
@@ -607,23 +626,23 @@ private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
     val titles = listOf("Your home, at a glance", "Train your way", "Fuel with familiar foods", "Progress without pressure")
     val descriptions = listOf("Your name, weekly activity graph and simple daily check-ins live here.", "Build a routine from your experience, schedule and available equipment—or pick a session.", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas.", "Track consistency over time. Your progress is information, not a judgement.")
     val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart)
-    Column(Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("QUICK TOUR  •  ${page + 1}/4", color = Coral, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().background(AppBg).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("QUICK TOUR  •  ${page + 1}/4", color = Primary, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(4) { i ->
-                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Coral else Raised))
+                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Primary else ElevatedBg))
             }
         }
         Spacer(Modifier.height(26.dp))
-        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(Panel), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Peach, modifier = Modifier.size(54.dp)) }
+        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(CardBg), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Accent, modifier = Modifier.size(54.dp)) }
         Spacer(Modifier.height(24.dp))
-        Text(titles[page.coerceIn(0, 3)], color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(titles[page.coerceIn(0, 3)], color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text(descriptions[page.coerceIn(0, 3)], color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
+        Text(descriptions[page.coerceIn(0, 3)], color = TextMuted, fontSize = 15.sp, lineHeight = 23.sp)
         Spacer(Modifier.height(26.dp))
-        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
-        TextButton(onClick = onDone) { Text("Skip tour", color = Muted) }
+        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
+        TextButton(onClick = onDone) { Text("Skip tour", color = TextMuted) }
     }
 }
 
@@ -664,16 +683,16 @@ private fun HomeScreen(
         // 4a. Header row
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(Coral), contentAlignment = Alignment.Center) {
-                    Text(name.trim().firstOrNull()?.uppercase() ?: "V", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Primary), contentAlignment = Alignment.Center) {
+                    Text(name.trim().firstOrNull()?.uppercase() ?: "V", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("$greeting \uD83D\uDC4B", color = Muted, fontSize = 13.sp)
-                    Text(name.ifBlank { "there" }, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("$greeting \uD83D\uDC4B", color = TextMuted, fontSize = 13.sp)
+                    Text(name.ifBlank { "there" }, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = { showReminders = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Filled.NotificationsNone, contentDescription = "Your reminders", tint = White)
+                    Icon(Icons.Filled.NotificationsNone, contentDescription = "Your reminders", tint = TextPrimary)
                 }
             }
         }
@@ -682,41 +701,41 @@ private fun HomeScreen(
             (lastSessionDate == todayIso() || lastSessionDate == yesterdayIso())
         if (showResume) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp)) {
                         SectionLabel("RESUME YOUR WORKOUT")
                         Spacer(Modifier.height(8.dp))
-                        Text("You didn't finish \"$lastSessionName\" yet.", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("You didn't finish \"$lastSessionName\" yet.", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text("Pick it up where you left off, or log it as done.", color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text("Pick it up where you left off, or log it as done.", color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = onResumeLast, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
                             Text("Resume $lastSessionName →", fontWeight = FontWeight.Bold)
                         }
-                        TextButton(onClick = onMarkDone, modifier = Modifier.align(Alignment.End)) { Text("Mark as done", color = Muted) }
+                        TextButton(onClick = onMarkDone, modifier = Modifier.align(Alignment.End)) { Text("Mark as done", color = TextMuted) }
                     }
                 }
             }
         }
         // 4b. Overview heading + 4c. filter chips
-        item { Text("Overview", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Overview", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
         item { FilterRow(overviewFilter, onFilter) }
         // 4d. Stats card
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.padding(18.dp)) {
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
-                            Text("TOTAL MOVEMENT", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                            Text("TOTAL MOVEMENT", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                             Row(verticalAlignment = Alignment.Bottom) {
-                                Text("${weekly.sum()}", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                                Text(" min", color = Muted, fontSize = 12.sp)
+                                Text("${weekly.sum()}", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                                Text(" min", color = TextMuted, fontSize = 12.sp)
                             }
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("WATER CHECK-INS", color = Muted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                            Text("$water", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Text("WATER CHECK-INS", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                            Text("$water", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -727,10 +746,10 @@ private fun HomeScreen(
                                 Box(
                                     Modifier.width(22.dp).height(maxOf(6f, 96f * v / maxV).dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (i == highlight) Coral else Coral.copy(alpha = .35f))
+                                        .background(if (i == highlight) Primary else Primary.copy(alpha = .35f))
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(d, color = if (i == today) Coral else Muted, fontSize = 12.sp,
+                                Text(d, color = if (i == today) Primary else TextMuted, fontSize = 12.sp,
                                     fontWeight = if (i == today) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
@@ -738,12 +757,12 @@ private fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         OutlinedIconButton(onClick = onWater, modifier = Modifier.size(36.dp),
-                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Coral)) {
+                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Primary)) {
                             Icon(Icons.Filled.WaterDrop, contentDescription = "Water +1", modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(10.dp))
                         OutlinedIconButton(onClick = onMove, modifier = Modifier.size(36.dp),
-                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Coral)) {
+                            colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Primary)) {
                             Icon(Icons.Filled.DirectionsWalk, contentDescription = "Move +10 min", modifier = Modifier.size(18.dp))
                         }
                     }
@@ -753,26 +772,26 @@ private fun HomeScreen(
         // Sunday end-of-week check-in
         if (isSunday) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("SUNDAY CHECK-IN", color = Coral, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text("SUNDAY CHECK-IN", color = Primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                         Spacer(Modifier.height(8.dp))
                         if (weeklyCheckinWeek == weekKey()) {
                             Text(
                                 if (weeklyCheckinAnswer == "yes") "You said you hit your targets this week. Nice work."
                                 else "You said you didn't quite hit them. That's information, not a failure — let's adjust.",
-                                color = White, fontSize = 16.sp, lineHeight = 22.sp
+                                color = if (weeklyCheckinAnswer == "yes") Success else TextPrimary, fontSize = 16.sp, lineHeight = 22.sp
                             )
                         } else {
-                            Text("Did you hit what you were aiming for this week?", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Did you hit what you were aiming for this week?", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(onClick = { onCheckin("yes") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(48.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) {
+                                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
                                     Text("Yes, I did", fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(onClick = { onCheckin("no") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(48.dp)) {
-                                    Text("Not quite", color = White)
+                                    Text("Not quite", color = TextPrimary)
                                 }
                             }
                         }
@@ -783,8 +802,8 @@ private fun HomeScreen(
         // 4e. Activity Summary
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Activity Summary", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("See All", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onTrain))
+                Text("Activity Summary", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("See All", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onTrain))
             }
         }
         // 4f. Two photo cards
@@ -795,31 +814,31 @@ private fun HomeScreen(
             }
         }
         // Workouts matching the current Overview filter (tap opens the detail screen)
-        item { Text("Matching workouts", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        item { Text("Matching workouts", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         items(matching.take(3)) { w ->
-            Card(Modifier.fillMaxWidth().clickable { onOpenWorkout(w) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onOpenWorkout(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(w.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("${w.minutes} min • ${w.level}", color = Peach, fontSize = 13.sp)
+                        Text(w.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("${w.minutes} min • ${w.level}", color = Accent, fontSize = 13.sp)
                     }
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Primary, modifier = Modifier.size(34.dp))
                 }
             }
         }
     }
 
     if (showReminders) {
-        ModalBottomSheet(onDismissRequest = { showReminders = false }, containerColor = Panel, contentColor = White) {
+        ModalBottomSheet(onDismissRequest = { showReminders = false }, containerColor = CardBg, contentColor = TextPrimary) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Your reminders", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Your reminders", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 listOf("Workout" to workoutTime, "Breakfast" to breakfastTime, "Lunch" to lunchTime, "Dinner" to dinnerTime).forEach { (label, time) ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ElevatedBg).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        Text(time, color = Peach, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(time, color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -833,21 +852,21 @@ private fun HomeScreen(
 private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: () -> Unit, breakfastTime: String, lunchTime: String, dinnerTime: String) {
     val daily = workoutLibrary.take(3)
     val windows = listOf("Morning", "Evening", "Night")
-    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(AppBg).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(320.dp)) {
             HeroArt(Modifier.fillMaxSize(), workout.icon, 140.dp)
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp).size(44.dp)) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(20.dp))
                 }
             }
             IconButton(onClick = { }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 16.dp).size(44.dp)) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = TextPrimary, modifier = Modifier.size(20.dp))
                 }
             }
             Text(
-                workout.name, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                workout.name, color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
             )
         }
@@ -857,45 +876,45 @@ private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: (
                 InfoPill(Icons.Filled.LocalFireDepartment, "~${workout.minutes * 8} Cal")
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Daily Workouts", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("See All", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Daily Workouts", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("See All", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 daily.forEachIndexed { i, w ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Raised).padding(14.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ElevatedBg).padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(w.name, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(w.name, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Text("${w.minutes} min", color = White, fontSize = 12.sp)
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(ElevatedBg).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    Text("${w.minutes} min", color = TextPrimary, fontSize = 12.sp)
                                 }
-                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Text(windows[i % windows.size], color = Peach, fontSize = 12.sp)
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(ElevatedBg).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    Text(windows[i % windows.size], color = Accent, fontSize = 12.sp)
                                 }
                             }
                         }
                         Spacer(Modifier.width(12.dp))
-                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(Panel), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(28.dp))
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(CardBg), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Primary, modifier = Modifier.size(28.dp))
                         }
                     }
                 }
             }
-            Text("Nutrition Plans", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Nutrition Plans", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("Breakfast" to breakfastTime, "Lunch" to lunchTime, "Dinner" to dinnerTime).forEach { (label, time) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ElevatedBg).padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(label, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        Text(time, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(time, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -903,7 +922,7 @@ private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: (
                 onClick = onStart,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)
             ) { Text("Start ${workout.name} →", fontWeight = FontWeight.Bold) }
         }
     }
@@ -914,9 +933,9 @@ private fun WorkoutDetailScreen(workout: Workout, onBack: () -> Unit, onStart: (
 @Composable
 private fun CustomWorkoutBuilder(customWorkouts: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
     var newName by rememberSaveable { mutableStateOf("") }
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("CREATE YOUR OWN WORKOUT", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+            Text("CREATE YOUR OWN WORKOUT", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
             OutlinedTextField(
                 value = newName, onValueChange = { newName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Workout name") }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = fieldColors()
@@ -926,18 +945,18 @@ private fun CustomWorkoutBuilder(customWorkouts: List<String>, onAdd: (String) -
                 enabled = newName.isNotBlank(),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Raised, disabledContentColor = Muted)
+                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = ElevatedBg, disabledContentColor = TextMuted)
             ) { Text("Add", fontWeight = FontWeight.Bold) }
             customWorkouts.forEach { c ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg)
                         .padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = Coral, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(c, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onRemove(c) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $c", tint = Muted) }
+                    Text(c, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onRemove(c) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $c", tint = TextMuted) }
                 }
             }
         }
@@ -953,41 +972,41 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenHeader("TRAIN", "Find your rhythm.", "Choose a comfortable starting point.") }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("PERSONALISED ROUTINE", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                    Text("PERSONALISED ROUTINE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                     ChoiceRow("Goal", listOf("General fitness", "Strength", "Endurance", "Mobility"), goal, onGoal)
                     ChoiceRow("Experience", listOf("New to exercise", "Some experience", "Experienced"), experience, onExperience)
                     ChoiceRow("Schedule", listOf("2 days", "3 days", "4 days", "5 days"), days, onDays)
                     ChoiceRow("Equipment", listOf("No equipment", "Home basics", "Gym access"), equipment, onEquipment)
                     SectionLabel("WORKOUT START TIME")
                     TimePickerRow("Remind me at", workoutTime, onWorkoutTime)
-                    Text("We'll send a reminder at this time each day. You can change it any time.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-                    Button(onClick = onCreate, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Build my routine", fontWeight = FontWeight.Bold) }
+                    Text("We'll send a reminder at this time each day. You can change it any time.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
+                    Button(onClick = onCreate, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Build my routine", fontWeight = FontWeight.Bold) }
                     if (planReady) {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp)) {
-                            Text("YOUR STARTER PLAN", color = Peach, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp)) {
+                            Text("YOUR STARTER PLAN", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Spacer(Modifier.height(4.dp))
-                            Text("$days • $goal • $experience • $equipment", color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("$days • $goal • $experience • $equipment", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(4.dp))
-                            Text("Start with the beginner-friendly sessions below and adjust to how you feel.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text("Start with the beginner-friendly sessions below and adjust to how you feel.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                     }
                 }
             }
         }
         if (active.isNotBlank()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Raised), shape = RoundedCornerShape(22.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("SESSION IN PROGRESS", color = Coral, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                    Text("SESSION IN PROGRESS", color = Primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text(active, color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(active, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Peach, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                    Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Accent, fontSize = 48.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onPause, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text(if (running) "Pause" else "Resume", fontWeight = FontWeight.Bold) }
-                        OutlinedButton(onClick = onFinish, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) { Text("Finish", color = White) }
+                        Button(onClick = onPause, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text(if (running) "Pause" else "Resume", fontWeight = FontWeight.Bold) }
+                        OutlinedButton(onClick = onFinish, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) { Text("Finish", color = TextPrimary) }
                     }
                 }
             }
@@ -996,35 +1015,35 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
         item { SectionLabel("EXPLORE SESSIONS") }
         item { FilterRow(filter, onFilter) }
         items(customWorkouts) { c ->
-            Card(Modifier.fillMaxWidth().clickable { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Filled.Star, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("Your custom session", color = Muted, fontSize = 13.sp)
+                        Text(c, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Your custom session", color = TextMuted, fontSize = 13.sp)
                         Spacer(Modifier.height(2.dp))
-                        Text("Tap to start", color = Peach, fontSize = 13.sp)
+                        Text("Tap to start", color = Accent, fontSize = 13.sp)
                     }
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Start $c", tint = Coral, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Start $c", tint = Primary, modifier = Modifier.size(34.dp))
                 }
             }
         }
-        if (sessions.isEmpty()) item { Text("No sessions match this filter yet. Choose All to see everything.", color = Muted, fontSize = 13.sp) }
+        if (sessions.isEmpty()) item { Text("No sessions match this filter yet. Choose All to see everything.", color = TextMuted, fontSize = 13.sp) }
         items(sessions) { w ->
-            Card(Modifier.fillMaxWidth().clickable { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(w.name, color = White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(w.detail, color = Muted, fontSize = 13.sp)
+                        Text(w.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(w.detail, color = TextMuted, fontSize = 13.sp)
                         Spacer(Modifier.height(2.dp))
-                        Text("${w.minutes} min • ${w.level}", color = Peach, fontSize = 13.sp)
+                        Text("${w.minutes} min • ${w.level}", color = Accent, fontSize = 13.sp)
                     }
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Coral, modifier = Modifier.size(34.dp))
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Open ${w.name}", tint = Primary, modifier = Modifier.size(34.dp))
                 }
             }
         }
-        item { Text("Move at a comfortable pace. Stop if you feel pain, dizziness or unwell. If you have a health concern, ask a qualified professional before starting.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp) }
+        item { Text("Move at a comfortable pace. Stop if you feel pain, dizziness or unwell. If you have a health concern, ask a qualified professional before starting.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp) }
     }
 }
 
@@ -1037,10 +1056,10 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenHeader("FUEL", "Food that feels familiar.", "Balanced ideas shaped around your culture and preferences—not calorie counting.") }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("MEAL TIMES & REMINDERS", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
-                    Text("Pick when you eat. We'll nudge you at those times so your routine holds.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text("MEAL TIMES & REMINDERS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                    Text("Pick when you eat. We'll nudge you at those times so your routine holds.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
                     TimePickerRow("Breakfast", breakfastTime, onBreakfast)
                     TimePickerRow("Lunch", lunchTime, onLunch)
                     TimePickerRow("Dinner", dinnerTime, onDinner)
@@ -1048,21 +1067,21 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("PERSONALISE FOOD IDEAS", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                    Text("PERSONALISE FOOD IDEAS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                     OutlinedTextField(value = country, onValueChange = onCountry, modifier = Modifier.fillMaxWidth(), label = { Text("Country") }, singleLine = true, shape = fieldShape, colors = fieldColors())
                     OutlinedTextField(value = region, onValueChange = onRegion, modifier = Modifier.fillMaxWidth(), label = { Text("State / region / cuisine") }, singleLine = true, shape = fieldShape, colors = fieldColors())
                     ChoiceRow("Food preference", listOf("No preference", "Vegetarian", "Vegan", "Eggetarian", "Non-vegetarian"), dietary, onDietary)
                     OutlinedTextField(value = allergies, onValueChange = onAllergies, modifier = Modifier.fillMaxWidth(), label = { Text("Allergies or foods to avoid") }, shape = fieldShape, colors = fieldColors())
-                    Button(onClick = { onCustom(true) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink)) { Text("Save my food preferences", fontWeight = FontWeight.Bold) }
+                    Button(onClick = { onCustom(true) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Save my food preferences", fontWeight = FontWeight.Bold) }
                     if (custom) {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp)) {
-                            Text("LOCAL FOOD INSPIRATION", color = Peach, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp)) {
+                            Text("LOCAL FOOD INSPIRATION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
                             Spacer(Modifier.height(6.dp))
-                            Text(localFoodIdeas(country, region), color = White, fontSize = 14.sp, lineHeight = 21.sp)
+                            Text(localFoodIdeas(country, region), color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
                             Spacer(Modifier.height(8.dp))
-                            Text("Ideas are examples, not a prescribed meal plan. Check ingredient labels and avoid anything you are allergic to.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            Text("Ideas are examples, not a prescribed meal plan. Check ingredient labels and avoid anything you are allergic to.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
                         }
                     }
                 }
@@ -1077,15 +1096,15 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
                     enabled = meal.isNotBlank(),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Ink, disabledContainerColor = Panel, disabledContentColor = Muted)
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
                 ) { Text("Add to food journal", fontWeight = FontWeight.Bold) }
             }
         }
-        if (meals.isEmpty()) item { Text("Nothing logged yet. Add something you enjoyed eating today.", color = Muted, fontSize = 13.sp) }
+        if (meals.isEmpty()) item { Text("Nothing logged yet. Add something you enjoyed eating today.", color = TextMuted, fontSize = 13.sp) }
         items(meals) { entry ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(entry, color = White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onRemove(entry) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $entry", tint = Muted) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(entry, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onRemove(entry) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $entry", tint = TextMuted) }
             }
         }
     }
@@ -1111,13 +1130,13 @@ private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: Li
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)) {
         item { ScreenHeader("PROGRESS", "Look how far you've come.", "Your check-ins are a record, not a rating.") }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("WEEKLY ACTIVITY", color = Peach, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
+                    Text("WEEKLY ACTIVITY", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                     Spacer(Modifier.height(14.dp))
                     WeeklyChart(weekly)
                     Spacer(Modifier.height(12.dp))
-                    Text(weeklyCaption(weekly), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(weeklyCaption(weekly), color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
                 }
             }
         }
@@ -1128,7 +1147,7 @@ private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: Li
                 Metric("MEALS", mealCount.toString(), "journaled", Modifier.weight(1f))
             }
         }
-        item { Text("Keep noticing your habits. Rest, enjoyable movement and regular meals all belong in a balanced routine.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp) }
+        item { Text("Keep noticing your habits. Rest, enjoyable movement and regular meals all belong in a balanced routine.", color = TextMuted, fontSize = 14.sp, lineHeight = 21.sp) }
     }
 }
 
@@ -1137,10 +1156,10 @@ private fun ProfileSummary(name: String, age: String, country: String, region: S
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 110.dp)) {
         Spacer(Modifier.height(16.dp))
         BrandMark(64.dp); Spacer(Modifier.height(18.dp))
-        Text("Your profile", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(name, color = Peach, fontSize = 20.sp)
+        Text("Your profile", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(name, color = Accent, fontSize = 20.sp)
         Spacer(Modifier.height(16.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProfileRow("AGE", "$age years")
                 ProfileRow("COUNTRY", country)
@@ -1149,22 +1168,22 @@ private fun ProfileSummary(name: String, age: String, country: String, region: S
         }
         Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = Peach, modifier = Modifier.size(20.dp))
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
-            Text("Your profile is currently stored only on this device. Cloud account sync will need secure sign-in and backend setup.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Text("Your profile is currently stored only on this device. Cloud account sync will need secure sign-in and backend setup.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onRestart) { Text("Restart onboarding", color = Coral) }
+        TextButton(onClick = onRestart) { Text("Restart onboarding", color = Primary) }
     }
 }
 
 @Composable
 private fun ProfileRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.width(90.dp))
-        Text(value, color = White, fontSize = 15.sp)
+        Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.width(90.dp))
+        Text(value, color = TextPrimary, fontSize = 15.sp)
     }
 }
