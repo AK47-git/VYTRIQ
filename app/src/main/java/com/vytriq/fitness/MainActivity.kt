@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.ContentScale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -626,7 +627,16 @@ private fun HeroLogo(modifier: Modifier) {
         Image(
             painter = painterResource(R.drawable.ic_vytriq),
             contentDescription = "VYTRIQ logo",
-            modifier = Modifier.size(220.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }
+            modifier = Modifier.size(240.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse; compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    // Radial mask: the logo's square backdrop fades into the screen gradient, so no seam shows.
+                    drawContent()
+                    drawRect(
+                        Brush.radialGradient(0f to Color.Black, 0.9f to Color.Black, 1f to Color.Transparent, center = center, radius = size.minDimension / 2f),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
         )
     }
 }
@@ -678,41 +688,28 @@ private val tourBounds = mutableStateMapOf<String, Rect>()
 private fun Modifier.tourTarget(key: String): Modifier =
     this.onGloballyPositioned { tourBounds[key] = it.boundsInRoot() }
 
-// Illustrated coach. Arm points toward the spotlighted tab; cheer = arms up on the last step.
+// Coach image (athletic trainer). Faces left or right depending on which tab is spotlighted.
 @Composable
 private fun CoachFigure(angleDeg: Float, cheer: Boolean, modifier: Modifier = Modifier) {
     val inf = rememberInfiniteTransition(label = "coachInf")
-    val bobY by inf.animateFloat(0f, -5f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobY")
-    val angle by animateFloatAsState(if (cheer) -70f else angleDeg, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "coachArm")
-    val skin = Color(0xFFF2C9A5)
-    val shirt = Primary
-    val pants = Color(0xFF232A36)
-    val band = Success
-    Canvas(modifier.size(96.dp, 150.dp).graphicsLayer { translationY = bobY.dp.toPx() }) {
-        val s = size.width / 96f
-        fun p(x: Float, y: Float) = Offset(x * s, y * s)
-        val rad = Math.toRadians(angle.toDouble())
-        val c = cos(rad).toFloat()
-        val sn = sin(rad).toFloat()
-        val fromLeft = c < 0f
-        val shoulderR = p(66f, 58f)
-        val shoulderL = p(30f, 58f)
-        val shoulder = if (fromLeft) shoulderL else shoulderR
-        val tip = Offset(shoulder.x + 46f * s * c, shoulder.y + 46f * s * sn)
-        val idleStart = if (fromLeft) shoulderR else shoulderL
-        val idleEnd = if (fromLeft) p(70f, 96f) else p(22f, 96f)
-        drawLine(pants, p(41f, 100f), p(37f, 146f), 12f * s, StrokeCap.Round)
-        drawLine(pants, p(55f, 100f), p(59f, 146f), 12f * s, StrokeCap.Round)
-        drawRoundRect(shirt, p(30f, 50f), Size(36f * s, 52f * s), CornerRadius(12f * s))
-        drawLine(shirt, idleStart, idleEnd, 10f * s, StrokeCap.Round)
-        drawLine(shirt, shoulder, tip, 10f * s, StrokeCap.Round)
-        drawCircle(skin, 6f * s, tip)
-        drawCircle(skin, 16f * s, p(48f, 30f))
-        drawRoundRect(band, p(32f, 16f), Size(32f * s, 5f * s), CornerRadius(3f * s))
-        drawCircle(pants, 2.2f * s, p(42f, 31f))
-        drawCircle(pants, 2.2f * s, p(54f, 31f))
-        drawArc(pants, startAngle = 20f, sweepAngle = 140f, useCenter = false, topLeft = p(42f, 34f), size = Size(12f * s, 8f * s), style = Stroke(1.6f * s, cap = StrokeCap.Round))
-    }
+    val bobY by inf.animateFloat(0f, -6f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobY")
+    val facing by animateFloatAsState(if (cos(Math.toRadians(angleDeg.toDouble())) < 0.0) -1f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "coachFacing")
+    Image(
+        painter = painterResource(R.drawable.coach_man),
+        contentDescription = "Fitness coach",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(120.dp, 170.dp).graphicsLayer {
+            translationY = bobY.dp.toPx()
+            scaleX = facing
+            compositingStrategy = CompositingStrategy.Offscreen
+        }.drawWithContent {
+            drawContent()
+            drawRect(
+                Brush.radialGradient(0f to Color.Black, 0.85f to Color.Black, 1f to Color.Transparent, center = center, radius = size.maxDimension / 2f),
+                blendMode = BlendMode.DstIn
+            )
+        }
+    )
 }
 
 @Composable
@@ -1474,29 +1471,31 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
 @Composable
 private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit) {
     var meal by remember { mutableStateOf("") }
-    val fieldShape = RoundedCornerShape(14.dp)
     val suggestions = listOf("Idli & sambar", "Dal & rice", "Oats & fruit", "Grilled chicken salad", "Paneer & roti", "Egg & whole-grain toast")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Reveal(0) { ScreenHeader("FUEL", "Food that feels familiar.", "Balanced ideas shaped around your culture and preferences—not calorie counting.") } }
         item {
             Reveal(1) {
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("PERSONALISE FOOD IDEAS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
-                        OutlinedTextField(value = country, onValueChange = onCountry, modifier = Modifier.fillMaxWidth(), label = { Text("Country") }, singleLine = true, shape = fieldShape, colors = fieldColors())
-                        OutlinedTextField(value = region, onValueChange = onRegion, modifier = Modifier.fillMaxWidth(), label = { Text("State / region / cuisine") }, singleLine = true, shape = fieldShape, colors = fieldColors())
-                        ChoiceRow("Food preference", listOf("No preference", "Vegetarian", "Vegan", "Eggetarian", "Non-vegetarian"), dietary, onDietary)
-                        OutlinedTextField(value = allergies, onValueChange = onAllergies, modifier = Modifier.fillMaxWidth(), label = { Text("Allergies or foods to avoid") }, shape = fieldShape, colors = fieldColors())
-                        Button(onClick = { onCustom(true) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Save my food preferences", fontWeight = FontWeight.Bold) }
-                        // Expands and collapses smoothly once preferences are saved.
-                        AnimatedVisibility(visible = custom, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp)) {
-                                Text("LOCAL FOOD INSPIRATION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
-                                Spacer(Modifier.height(6.dp))
-                                Text(localFoodIdeas(country, region), color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
-                                Spacer(Modifier.height(8.dp))
-                                Text("Ideas are examples, not a prescribed meal plan. Check ingredient labels and avoid anything you are allergic to.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SectionLabel("YOUR KITCHEN")
+                    FilledField(country, onCountry, "Country")
+                    FilledField(region, onRegion, "State / region / cuisine")
+                    SectionLabel("FOOD PREFERENCE")
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("No preference", "Vegetarian", "Vegan", "Eggetarian", "Non-vegetarian").forEach { option ->
+                            SelectChip(option, selected = dietary == option) { onDietary(option) }
+                        }
+                    }
+                    FilledField(allergies, onAllergies, "Allergies or foods to avoid")
+                    Button(onClick = { onCustom(true) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Save my food preferences", fontWeight = FontWeight.Bold) }
+                    // Expands and collapses smoothly once preferences are saved.
+                    AnimatedVisibility(visible = custom, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
+                            Text("LOCAL FOOD INSPIRATION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(localFoodIdeas(country, region), color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Ideas are examples, not a prescribed meal plan. Check ingredient labels and avoid anything you are allergic to.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
                         }
                     }
                 }
@@ -1510,7 +1509,7 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         suggestions.forEach { s -> SelectChip(s, selected = meal == s) { meal = s } }
                     }
-                    OutlinedTextField(value = meal, onValueChange = { meal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("What did you enjoy eating?") }, shape = fieldShape, colors = fieldColors())
+                    FilledField(meal, { meal = it }, "What did you enjoy eating?")
                     Button(
                         onClick = { if (meal.isNotBlank()) { onAdd(meal.trim()); meal = "" } },
                         enabled = meal.isNotBlank(),
@@ -1530,6 +1529,20 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
             }
         }
     }
+}
+
+@Composable
+private fun FilledField(value: String, onValue: (String) -> Unit, label: String) {
+    TextField(
+        value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = CardBg, unfocusedContainerColor = CardBg, disabledContainerColor = CardBg,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+            cursorColor = Primary, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+            focusedLabelColor = Accent, unfocusedLabelColor = TextMuted
+        )
+    )
 }
 
 @Composable
