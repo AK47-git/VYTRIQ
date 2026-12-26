@@ -574,9 +574,9 @@ private fun Reveal(index: Int, content: @Composable () -> Unit) {
 @Composable
 private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) Primary else ElevatedBg, tween(260), label = "chipBg")
-    val border by animateColorAsState(if (selected) Primary else TextMuted.copy(alpha = .4f), tween(260), label = "chipBorder")
+    val borderColor by animateColorAsState(if (selected) Primary else TextMuted.copy(alpha = .4f), tween(260), label = "chipBorder")
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, border, RoundedCornerShape(50))
+        Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, borderColor, RoundedCornerShape(50))
             .padding(horizontal = 14.dp, vertical = 9.dp)
             .bouncy { onClick() },
         verticalAlignment = Alignment.CenterVertically
@@ -707,7 +707,7 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
                     Modifier.offset { IntOffset(dragX.value.roundToInt(), 0) }.size(52.dp)
                         .clip(RoundedCornerShape(16.dp)).background(if (accepted) Primary else ElevatedBg),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.DoubleArrow, contentDescription = null, tint = TextPrimary) }
+                ) { Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = TextPrimary) }
                 Text(
                     "Swipe to Explore", color = TextPrimary.copy(alpha = 1f - progress), fontSize = 14.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
