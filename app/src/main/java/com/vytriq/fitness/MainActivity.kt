@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -941,7 +942,6 @@ private fun GoogleSignInCard(googleEmail: String, signingIn: Boolean, error: Str
 
 @Composable
 private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, googleEmail: String, signingIn: Boolean, signInError: String, onGoogleSignIn: () -> Unit, onContinue: () -> Unit) {
-    val fieldShape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxSize().background(AppBg)) {
         AnimatedBackdrop()
         Column(
@@ -1387,12 +1387,51 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
     val sessions = workoutLibrary
         .filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }
         .filter { filter == "All" || it.category == filter }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { ScreenHeader("TRAIN", "Find your rhythm.", "Choose a comfortable starting point.") }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 0: hero. Its button scrolls to the builder (index 6).
+        item {
+            ExploreHero(
+                kicker = "TRAIN", title = "Your training.", accent = "Your rules.",
+                body = "Choose a style to explore, or build a routine around your goal, schedule and equipment.",
+                cta = "Build your personalised routine",
+                onCta = { scope.launch { listState.animateScrollToItem(6) } }
+            )
+        }
+        // 1-2: explore tiles. Each tile filters the session list below (index 9).
+        item { SectionHead("Explore workouts", "Find your training style.", "View all") { onFilter("All"); scope.launch { listState.animateScrollToItem(9) } } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExploreTile("Strength", "Build muscle and get stronger", Icons.Filled.FitnessCenter, Modifier.weight(1f)) { onFilter("Strength"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Bodyweight", "Train anywhere", Icons.Filled.Accessibility, Modifier.weight(1f)) { onFilter("Body"); scope.launch { listState.animateScrollToItem(9) } }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExploreTile("Cardio", "Boost stamina", Icons.Filled.DirectionsRun, Modifier.weight(1f)) { onFilter("Cardio"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Legs", "Strong lower body", Icons.Filled.DirectionsWalk, Modifier.weight(1f)) { onFilter("Legs"); scope.launch { listState.animateScrollToItem(9) } }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExploreTile("Mobility", "Relax and recharge", Icons.Filled.SelfImprovement, Modifier.weight(1f)) { onFilter("Mobility"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("All sessions", "See the full library", Icons.Filled.Repeat, Modifier.weight(1f)) { onFilter("All"); scope.launch { listState.animateScrollToItem(9) } }
+                }
+            }
+        }
+        // 3-4: featured plan.
+        item { SectionHead("Popular plans", "Ready to follow, for every level.") }
+        item {
+            ProgrammeCard(
+                title = "Full-body foundations",
+                detail = "A gentle start to build strength with your own bodyweight.",
+                meta = "20 min • Beginner",
+                onOpen = { onOpen(workoutLibrary.first()) }
+            )
+        }
+        // 5-6: personalised builder (the card is index 6).
+        item { SectionHead("Build your routine", "Tell us your goal, schedule and equipment.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("PERSONALISED ROUTINE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.sp)
                     ChoiceRow("Goal", listOf("General fitness", "Strength", "Endurance", "Mobility"), goal, onGoal)
                     ChoiceRow("Experience", listOf("New to exercise", "Some experience", "Experienced"), experience, onExperience)
                     ChoiceRow("Schedule", listOf("2 days", "3 days", "4 days", "5 days"), days, onDays)
@@ -1413,8 +1452,8 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                 }
             }
         }
-        if (active.isNotBlank()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(22.dp)) {
+        item {
+            if (active.isNotBlank()) Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("SESSION IN PROGRESS", color = Primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(4.dp))
@@ -1430,7 +1469,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
             }
         }
         item { CustomWorkoutBuilder(customWorkouts, onAddCustom, onRemoveCustom) }
-        item { SectionLabel("EXPLORE SESSIONS") }
+        item { SectionLabel("EXPLORE SESSIONS") }   // index 9
         item { FilterRow(filter, onFilter) }
         items(customWorkouts) { c ->
             Card(Modifier.fillMaxWidth().bouncy { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
@@ -1472,8 +1511,35 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
 private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit) {
     var meal by remember { mutableStateOf("") }
     val suggestions = listOf("Idli & sambar", "Dal & rice", "Oats & fruit", "Grilled chicken salad", "Paneer & roti", "Egg & whole-grain toast")
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Reveal(0) { ScreenHeader("FUEL", "Food that feels familiar.", "Balanced ideas shaped around your culture and preferences—not calorie counting.") } }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun pick(text: String) { meal = text; scope.launch { listState.animateScrollToItem(6) } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 0: hero. Its button scrolls to the preferences form (index 4).
+        item {
+            ExploreHero(
+                kicker = "FUEL", title = "Food that feels", accent = "familiar.",
+                body = "Balanced ideas shaped around your culture and preferences, not calorie counting.",
+                cta = "Personalise food ideas",
+                onCta = { scope.launch { listState.animateScrollToItem(3) } }
+            )
+        }
+        // 1-2: meal tiles. Each one puts an idea into the journal (index 6).
+        item { SectionHead("Explore meals", "Pick a meal to start your journal.") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExploreTile("Breakfast", "Idli & sambar", Icons.Filled.WbSunny, Modifier.weight(1f)) { pick("Idli & sambar") }
+                    ExploreTile("Lunch", "Dal & rice", Icons.Filled.Restaurant, Modifier.weight(1f)) { pick("Dal & rice") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExploreTile("Dinner", "Paneer & roti", Icons.Filled.NightsStay, Modifier.weight(1f)) { pick("Paneer & roti") }
+                    ExploreTile("Snacks", "Oats & fruit", Icons.Filled.LocalCafe, Modifier.weight(1f)) { pick("Oats & fruit") }
+                }
+            }
+        }
+        // 3: preferences form (index 4).
+        item { SectionHead("Your food preferences", "Used to suggest meals that fit you.") }
         item {
             Reveal(1) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1502,7 +1568,7 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
             }
         }
         item { Reveal(2) { MealTimesCard(breakfastTime, onBreakfast, lunchTime, onLunch, dinnerTime, onDinner) } }
-        item { SectionLabel("MEAL JOURNAL") }
+        item { SectionLabel("MEAL JOURNAL") }   // index 6
         item {
             Reveal(3) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1527,6 +1593,79 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
                 Text(entry, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onRemove(entry) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $entry", tint = TextMuted) }
             }
+        }
+    }
+}
+
+// Hero banner used at the top of Train and Fuel.
+@Composable
+private fun ExploreHero(kicker: String, title: String, accent: String, body: String, cta: String, onCta: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Accent.copy(alpha = .45f), Primary.copy(alpha = .22f), CardBg)))
+            .padding(22.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(kicker, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Text(title, color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Black, lineHeight = 34.sp)
+            Text(accent, color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Black, lineHeight = 34.sp)
+            Text(body, color = TextPrimary.copy(alpha = .8f), fontSize = 14.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(4.dp))
+            Button(onClick = onCta, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(cta, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+// Title row for a section, with an optional text action on the right.
+@Composable
+private fun SectionHead(title: String, subtitle: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = TextMuted, fontSize = 13.sp)
+        }
+        if (action != null) TextButton(onClick = onAction) { Text("$action →", color = Accent, fontWeight = FontWeight.Bold) }
+    }
+}
+
+// Square-ish tappable tile with an icon, title and one line of detail.
+@Composable
+private fun ExploreTile(title: String, detail: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(150.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(listOf(ElevatedBg, CardBg)))
+            .bouncy(onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(Primary.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
+        }
+        Column {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp)
+            Text(detail, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+// Featured plan card (Train).
+@Composable
+private fun ProgrammeCard(title: String, detail: String, meta: String, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(Icons.Filled.DirectionsRun, 52.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(detail, color = TextMuted, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(meta, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = onOpen, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
+            Text("Start", fontWeight = FontWeight.Bold)
         }
     }
 }
