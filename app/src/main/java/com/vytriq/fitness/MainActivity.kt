@@ -709,14 +709,33 @@ private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
 
 @Composable
 private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "backdrop")
+    val transition = rememberInfiniteTransition()
     val phase by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "phase"
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        )
     )
     Canvas(modifier.fillMaxSize()) {
-        drawRect(AppBg, alpha = phase)
+        drawRect(AppBg)
+        val w = size.width
+        val h = size.height
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Primary.copy(alpha = 0.30f), Color.Transparent),
+                center = Offset(w * (0.15f + 0.25f * phase), h * 0.18f),
+                radius = w * 0.8f
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Accent.copy(alpha = 0.26f), Color.Transparent),
+                center = Offset(w * (0.9f - 0.25f * phase), h * 0.78f),
+                radius = w * 0.9f
+            )
+        )
     }
 }
 
