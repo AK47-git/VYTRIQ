@@ -255,7 +255,8 @@ private fun VytriqApp() {
         return
     }
     if (stage == 1) {
-        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it }) {
+        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it },
+            googleEmail = googleEmail, signingIn = signingIn, signInError = signInError, onGoogleSignIn = { signInWithGoogle() }) {
             if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
                 stage = 2; persist()
             }
@@ -263,7 +264,7 @@ private fun VytriqApp() {
         return
     }
     if (stage == 2) {
-        TourScreen(tourPage, { tourPage++ }) {
+        TourScreen(tourPage, { tourPage++ }, { tourPage = (tourPage - 1).coerceAtLeast(0) }) {
             stage = 3; persist()
         }
         return
@@ -281,10 +282,7 @@ private fun VytriqApp() {
                     breakfastTime = breakfastTime, lunchTime = lunchTime, dinnerTime = dinnerTime
                 )
             } else {
-                AnimatedContent(targetState = tab, modifier = Modifier.fillMaxSize(), transitionSpec = {
-                    (fadeIn(tween(320)) + slideInHorizontally(tween(320)) { if (targetState > initialState) it / 6 else -it / 6 }) togetherWith fadeOut(tween(160))
-                }, label = "tab") { current ->
-                when (current) {
+                when (tab) {
                     0 -> HomeScreen(
                         name = name, water = water, weekly = weekly,
                         overviewFilter = overviewFilter, onFilter = { overviewFilter = it },
@@ -328,8 +326,7 @@ private fun VytriqApp() {
                         lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
                         dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
                     3 -> ProgressScreen(water, movement, meals.size, weekly)
-                    else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
-                }
+                    else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() })
                 }
                 // Floating pill nav sits over the content.
                 Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
@@ -511,7 +508,7 @@ private fun PhotoCard(modifier: Modifier, icon: ImageVector, kicker: String, tit
     Box(
         modifier.height(150.dp).clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(0f to CardBg, 1f to ElevatedBg))
-            .bouncy(onClick = onPlay)
+            .clickable(onClick = onPlay)
     ) {
         Icon(icon, contentDescription = null, tint = Primary.copy(alpha = .3f), modifier = Modifier.align(Alignment.Center).size(52.dp))
         Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
@@ -825,8 +822,6 @@ private fun HomeScreen(
     onOpenWorkout: (Workout) -> Unit, onPlayCategory: (String) -> Unit
 ) {
     var showReminders by remember { mutableStateOf(false) }
-    val animMovement by animateIntAsState(weekly.sum(), label = "movement")
-    val animWater by animateIntAsState(water, label = "water")
     val hour = LocalTime.now().hour
     val greeting = when {
         hour < 12 -> "Good Morning"
@@ -894,13 +889,13 @@ private fun HomeScreen(
                         Column(Modifier.weight(1f)) {
                             Text("TOTAL MOVEMENT", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                             Row(verticalAlignment = Alignment.Bottom) {
-                                Text("$animMovement", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                                Text("${weekly.sum()}", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                                 Text(" min", color = TextMuted, fontSize = 12.sp)
                             }
                         }
                         Column(Modifier.weight(1f)) {
                             Text("WATER CHECK-INS", color = TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                            Text("$animWater", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Text("$water", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -981,7 +976,7 @@ private fun HomeScreen(
         // Workouts matching the current Overview filter (tap opens the detail screen)
         item { Text("Matching workouts", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         items(matching.take(3)) { w ->
-            Card(Modifier.fillMaxWidth().bouncy { onOpenWorkout(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onOpenWorkout(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -1180,7 +1175,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
         item { SectionLabel("EXPLORE SESSIONS") }
         item { FilterRow(filter, onFilter) }
         items(customWorkouts) { c ->
-            Card(Modifier.fillMaxWidth().bouncy { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onStartSession(c) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Icons.Filled.Star, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -1195,7 +1190,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
         }
         if (sessions.isEmpty()) item { Text("No sessions match this filter yet. Choose All to see everything.", color = TextMuted, fontSize = 13.sp) }
         items(sessions) { w ->
-            Card(Modifier.fillMaxWidth().bouncy { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(w) }, colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(w.icon, 48.dp); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
