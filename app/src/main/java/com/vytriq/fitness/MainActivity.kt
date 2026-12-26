@@ -255,8 +255,7 @@ private fun VytriqApp() {
         return
     }
     if (stage == 1) {
-        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it },
-            googleEmail = googleEmail, signingIn = signingIn, signInError = signInError, onGoogleSignIn = { signInWithGoogle() }) {
+        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it }) {
             if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
                 stage = 2; persist()
             }
@@ -264,7 +263,7 @@ private fun VytriqApp() {
         return
     }
     if (stage == 2) {
-        TourScreen(tourPage, { tourPage++ }, { tourPage = (tourPage - 1).coerceAtLeast(0) }) {
+        TourScreen(tourPage, { tourPage++ }) {
             stage = 3; persist()
         }
         return
@@ -326,7 +325,7 @@ private fun VytriqApp() {
                         lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
                         dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
                     3 -> ProgressScreen(water, movement, meals.size, weekly)
-                    else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() })
+                    else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
                 }
                 // Floating pill nav sits over the content.
                 Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
