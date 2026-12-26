@@ -1529,12 +1529,12 @@ private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: Str
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Breakfast", "Idli & sambar", Icons.Filled.WbSunny, Modifier.weight(1f)) { pick("Idli & sambar") }
+                    ExploreTile("Breakfast", "Idli & sambar", Icons.Filled.Spa, Modifier.weight(1f)) { pick("Idli & sambar") }
                     ExploreTile("Lunch", "Dal & rice", Icons.Filled.Restaurant, Modifier.weight(1f)) { pick("Dal & rice") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Dinner", "Paneer & roti", Icons.Filled.NightsStay, Modifier.weight(1f)) { pick("Paneer & roti") }
-                    ExploreTile("Snacks", "Oats & fruit", Icons.Filled.LocalCafe, Modifier.weight(1f)) { pick("Oats & fruit") }
+                    ExploreTile("Dinner", "Paneer & roti", Icons.Filled.LocalFireDepartment, Modifier.weight(1f)) { pick("Paneer & roti") }
+                    ExploreTile("Snacks", "Oats & fruit", Icons.Filled.Star, Modifier.weight(1f)) { pick("Oats & fruit") }
                 }
             }
         }
@@ -1612,7 +1612,7 @@ private fun ExploreHero(kicker: String, title: String, accent: String, body: Str
             Text(body, color = TextPrimary.copy(alpha = .8f), fontSize = 14.sp, lineHeight = 21.sp)
             Spacer(Modifier.height(4.dp))
             Button(onClick = onCta, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(cta, fontWeight = FontWeight.Bold)
             }
