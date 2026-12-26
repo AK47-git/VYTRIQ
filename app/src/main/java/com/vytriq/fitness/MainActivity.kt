@@ -68,6 +68,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -804,7 +805,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
             Reveal(7) {
                 Button(
                     onClick = onContinue,
-                    enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
+                    enabled = name.isNotBlank() && (age.toIntOrNull() ?: 0) in 13..100 && country.isNotBlank(),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
@@ -1295,6 +1296,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
 
 // ---------- Fuel ----------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit) {
     var meal by remember { mutableStateOf("") }
