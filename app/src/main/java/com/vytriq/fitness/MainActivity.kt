@@ -142,13 +142,15 @@ private fun VytriqTheme(content: @Composable () -> Unit) {
 private fun VytriqApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("vytriq_local", Context.MODE_PRIVATE) }
-    var stage by rememberSaveable { mutableIntStateOf(prefs.getInt("stage", 0)) }
+    var stage by rememberSaveable { mutableIntStateOf(prefs.getInt("stage", 0).let { if (it == 2) 3 else it }) }
     var name by rememberSaveable { mutableStateOf(prefs.getString("name", "") ?: "") }
     var age by rememberSaveable { mutableStateOf(prefs.getString("age", "") ?: "") }
     var country by rememberSaveable { mutableStateOf(prefs.getString("country", "India") ?: "India") }
     var region by rememberSaveable { mutableStateOf(prefs.getString("region", "") ?: "") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var tourPage by rememberSaveable { mutableIntStateOf(0) }
+    // In-app guided tour: index into tourStops, -1 when off or already completed.
+    var tourStep by rememberSaveable { mutableIntStateOf(if (prefs.getBoolean("tour_done", false)) -1 else 0) }
     var goal by rememberSaveable { mutableStateOf("General fitness") }
     var experience by rememberSaveable { mutableStateOf("New to exercise") }
     var days by rememberSaveable { mutableStateOf("3 days") }
@@ -266,16 +268,15 @@ private fun VytriqApp() {
         ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it },
             googleEmail = googleEmail, signingIn = signingIn, signInError = signInError, onGoogleSignIn = { signInWithGoogle() }) {
             if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
-                stage = 2; persist()
+                // Profile done: go straight into the app and start the in-app tour.
+                stage = 3; tourStep = 0; tab = 0; prefs.edit().putBoolean("tour_done", false).apply(); persist()
             }
         }
         return
     }
-    if (stage == 2) {
-        TourScreen(tourPage, { tourPage++ }, { tourPage = (tourPage - 1).coerceAtLeast(0) }) {
-            stage = 3; persist()
-        }
-        return
+    fun finishTour() { tourStep = -1; tab = 0; prefs.edit().putBoolean("tour_done", true).apply() }
+    fun nextTour() {
+        if (tourStep >= tourStops.lastIndex) finishTour() else { tourStep += 1; tab = tourStops[tourStep].tab }
     }
 
     Scaffold(containerColor = AppBg) { padding ->
@@ -341,8 +342,21 @@ private fun VytriqApp() {
                 }
                 }
                 // Floating pill nav sits over the content.
+                val touring = tourStep in tourStops.indices
+                if (touring) {
+                    // Dim the screen; the navigation bar is drawn above the dim layer.
+                    Box(Modifier.fillMaxSize().background(AppBg.copy(alpha = .82f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { })
+                }
                 Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                     FloatingNav(tab) { tab = it }
+                }
+                if (touring) {
+                    Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                        TourRing(tourStops[tourStep].tab)
+                    }
+                    Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        TourBubble(tourStep, onNext = { nextTour() }, onSkip = { finishTour() })
+                    }
                 }
             }
         }
@@ -630,6 +644,65 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
                     Icon(icons[i], contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
                 }
                 Text(label, color = tint, fontSize = 11.sp, maxLines = 1, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+// ---------- In-app guided tour ----------
+
+private data class TourStop(val tab: Int, val title: String, val detail: String)
+
+private val tourStops = listOf(
+    TourStop(0, "Home", "Your name, weekly activity graph and simple daily check-ins live here."),
+    TourStop(1, "Train", "Build a routine from your experience, schedule and equipment, or pick a session."),
+    TourStop(2, "Fuel", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas."),
+    TourStop(3, "Progress", "Track consistency over time. Your progress is information, not a judgement."),
+    TourStop(4, "Profile", "Your details, your account and a restart option live here.")
+)
+
+// Highlight ring drawn over the active tab. Same geometry as FloatingNav so it lines up exactly.
+@Composable
+private fun TourRing(active: Int) {
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(tourStops.size) { i ->
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                if (i == active) Box(Modifier.fillMaxSize().border(2.dp, Primary, RoundedCornerShape(22.dp)))
+            }
+        }
+    }
+}
+
+// Speech bubble at the top: "This is what we call <feature>", with Next / Skip.
+@Composable
+private fun TourBubble(step: Int, onNext: () -> Unit, onSkip: () -> Unit) {
+    val last = step == tourStops.lastIndex
+    Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TOUR  ${step + 1} / ${tourStops.size}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(tourStops.size) { i ->
+                        val w by animateDpAsState(if (i == step) 18.dp else 6.dp, label = "tourDot$i")
+                        Box(Modifier.width(w).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (i == step) Primary else TextMuted.copy(alpha = .4f)))
+                    }
+                }
+            }
+            Text("This is what we call", color = TextMuted, fontSize = 14.sp)
+            AnimatedContent(targetState = step, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "tourTitle") { s ->
+                Text(tourStops[s].title, color = Primary, fontSize = 32.sp, fontWeight = FontWeight.Black)
+            }
+            AnimatedContent(targetState = step, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "tourDetail") { s ->
+                Text(tourStops[s].detail, color = TextPrimary.copy(alpha = .85f), fontSize = 14.sp, lineHeight = 21.sp)
+            }
+            Text("Highlighted in the bar below.", color = TextMuted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onSkip) { Text("Skip tour", color = TextMuted) }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = onNext, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
+                    Text(if (last) "Let's start →" else "Next feature →", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
