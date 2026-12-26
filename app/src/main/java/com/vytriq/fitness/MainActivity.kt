@@ -62,6 +62,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -75,6 +77,19 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -275,6 +290,7 @@ private fun VytriqApp() {
         return
     }
     fun finishTour() { tourStep = -1; tab = 0; prefs.edit().putBoolean("tour_done", true).apply() }
+    fun replayTour() { tourStep = 0; tab = 0; prefs.edit().putBoolean("tour_done", false).apply() }
     fun nextTour() {
         if (tourStep >= tourStops.lastIndex) finishTour() else { tourStep += 1; tab = tourStops[tourStep].tab }
     }
@@ -338,25 +354,19 @@ private fun VytriqApp() {
                         lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
                         dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
                     3 -> ProgressScreen(water, movement, meals.size, weekly)
-                    else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() })
+                    else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() }, onReplayTour = { replayTour() })
                 }
                 }
                 // Floating pill nav sits over the content.
-                val touring = tourStep in tourStops.indices
-                if (touring) {
-                    // Dim the screen; the navigation bar is drawn above the dim layer.
-                    Box(Modifier.fillMaxSize().background(AppBg.copy(alpha = .82f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { })
-                }
                 Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                     FloatingNav(tab) { tab = it }
                 }
-                if (touring) {
-                    Box(Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                        TourRing(tourStops[tourStep].tab)
-                    }
-                    Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        TourBubble(tourStep, onNext = { nextTour() }, onSkip = { finishTour() })
-                    }
+                AnimatedVisibility(
+                    visible = tourStep in tourStops.indices,
+                    modifier = Modifier.fillMaxSize(),
+                    enter = fadeIn(tween(320)), exit = fadeOut(tween(220))
+                ) {
+                    SpotlightTour(tourStep.coerceIn(0, tourStops.lastIndex), onNext = { nextTour() }, onSkip = { finishTour() })
                 }
             }
         }
@@ -636,7 +646,7 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
             val pill by animateColorAsState(if (active) Primary.copy(alpha = .18f) else Color.Transparent, tween(300), label = "navPill$i")
             val lift by animateDpAsState(if (active) (-3).dp else 0.dp, label = "navLift$i")
             Column(
-                Modifier.weight(1f).fillMaxHeight().offset(y = lift).bouncy { onTab(i) },
+                Modifier.weight(1f).fillMaxHeight().tourTarget("tab$i").offset(y = lift).bouncy { onTab(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -649,38 +659,70 @@ private fun FloatingNav(tab: Int, onTab: (Int) -> Unit) {
     }
 }
 
-// ---------- In-app guided tour ----------
+// ---------- In-app guided tour (spotlight + coach) ----------
 
 private data class TourStop(val tab: Int, val title: String, val detail: String)
 
+// Steps follow the tabs that exist in the app. Each one spotlights its tab in the bottom bar.
 private val tourStops = listOf(
-    TourStop(0, "Home", "Your name, weekly activity graph and simple daily check-ins live here."),
-    TourStop(1, "Train", "Build a routine from your experience, schedule and equipment, or pick a session."),
-    TourStop(2, "Fuel", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas."),
-    TourStop(3, "Progress", "Track consistency over time. Your progress is information, not a judgement."),
-    TourStop(4, "Profile", "Your details, your account and a restart option live here.")
+    TourStop(0, "Your home base", "Start each day here. Water, movement and today's plan are one tap away. Let's build momentum together."),
+    TourStop(1, "Your daily workout plan", "Your routine adapts to your goal, schedule and equipment. Pick a session from the library and let's get moving!"),
+    TourStop(2, "Quick meal logging", "Log what you eat in seconds and keep your meal times on track. Small, steady choices add up fast."),
+    TourStop(3, "Progress that motivates", "See your weekly effort build up. Show up again tomorrow and keep the momentum alive!"),
+    TourStop(4, "Your profile", "Update your details any time, and replay this tour whenever you like. You've got this!")
 )
 
-// Highlight ring drawn over the active tab. Same geometry as FloatingNav so it lines up exactly.
+// Bounds of each registered tour target, in window coordinates.
+private val tourBounds = mutableStateMapOf<String, Rect>()
+
+private fun Modifier.tourTarget(key: String): Modifier =
+    this.onGloballyPositioned { tourBounds[key] = it.boundsInRoot() }
+
+// Illustrated coach. Arm points toward the spotlighted tab; cheer = arms up on the last step.
 @Composable
-private fun TourRing(active: Int) {
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(tourStops.size) { i ->
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (i == active) Box(Modifier.fillMaxSize().border(2.dp, Primary, RoundedCornerShape(22.dp)))
-            }
-        }
+private fun CoachFigure(angleDeg: Float, cheer: Boolean, modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "coachInf")
+    val bobY by inf.animateFloat(0f, -5f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobY")
+    val angle by animateFloatAsState(if (cheer) -70f else angleDeg, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "coachArm")
+    val skin = Color(0xFFF2C9A5)
+    val shirt = Primary
+    val pants = Color(0xFF232A36)
+    val band = Success
+    Canvas(modifier.size(96.dp, 150.dp).graphicsLayer { translationY = bobY.dp.toPx() }) {
+        val s = size.width / 96f
+        fun p(x: Float, y: Float) = Offset(x * s, y * s)
+        val rad = Math.toRadians(angle.toDouble())
+        val c = cos(rad).toFloat()
+        val sn = sin(rad).toFloat()
+        val fromLeft = c < 0f
+        val shoulderR = p(66f, 58f)
+        val shoulderL = p(30f, 58f)
+        val shoulder = if (fromLeft) shoulderL else shoulderR
+        val tip = Offset(shoulder.x + 46f * s * c, shoulder.y + 46f * s * sn)
+        val idleStart = if (fromLeft) shoulderR else shoulderL
+        val idleEnd = if (fromLeft) p(70f, 96f) else p(22f, 96f)
+        drawLine(pants, p(41f, 100f), p(37f, 146f), 12f * s, StrokeCap.Round)
+        drawLine(pants, p(55f, 100f), p(59f, 146f), 12f * s, StrokeCap.Round)
+        drawRoundRect(shirt, p(30f, 50f), Size(36f * s, 52f * s), CornerRadius(12f * s))
+        drawLine(shirt, idleStart, idleEnd, 10f * s, StrokeCap.Round)
+        drawLine(shirt, shoulder, tip, 10f * s, StrokeCap.Round)
+        drawCircle(skin, 6f * s, tip)
+        drawCircle(skin, 16f * s, p(48f, 30f))
+        drawRoundRect(band, p(32f, 16f), Size(32f * s, 5f * s), CornerRadius(3f * s))
+        drawCircle(pants, 2.2f * s, p(42f, 31f))
+        drawCircle(pants, 2.2f * s, p(54f, 31f))
+        drawArc(pants, startAngle = 20f, sweepAngle = 140f, useCenter = false, topLeft = p(42f, 34f), size = Size(12f * s, 8f * s), style = Stroke(1.6f * s, cap = StrokeCap.Round))
     }
 }
 
-// Speech bubble at the top: "This is what we call <feature>", with Next / Skip.
 @Composable
-private fun TourBubble(step: Int, onNext: () -> Unit, onSkip: () -> Unit) {
+private fun TourCard(step: Int, onNext: () -> Unit, onSkip: () -> Unit) {
+    val stop = tourStops[step]
     val last = step == tourStops.lastIndex
     Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TOUR  ${step + 1} / ${tourStops.size}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("${step + 1} of ${tourStops.size}", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     repeat(tourStops.size) { i ->
@@ -689,20 +731,80 @@ private fun TourBubble(step: Int, onNext: () -> Unit, onSkip: () -> Unit) {
                     }
                 }
             }
-            Text("This is what we call", color = TextMuted, fontSize = 14.sp)
-            AnimatedContent(targetState = step, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "tourTitle") { s ->
-                Text(tourStops[s].title, color = Primary, fontSize = 32.sp, fontWeight = FontWeight.Black)
-            }
-            AnimatedContent(targetState = step, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "tourDetail") { s ->
-                Text(tourStops[s].detail, color = TextPrimary.copy(alpha = .85f), fontSize = 14.sp, lineHeight = 21.sp)
-            }
-            Text("Highlighted in the bar below.", color = TextMuted, fontSize = 12.sp)
+            Text(stop.title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text(stop.detail, color = TextPrimary.copy(alpha = .8f), fontSize = 14.sp, lineHeight = 20.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onSkip) { Text("Skip tour", color = TextMuted) }
+                TextButton(onClick = onSkip) { Text("Skip tour", color = TextMuted, fontSize = 13.sp) }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = onNext, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
-                    Text(if (last) "Let's start →" else "Next feature →", fontWeight = FontWeight.Bold)
+                    Text(if (last) "Got it!" else "Next", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotlightTour(step: Int, onNext: () -> Unit, onSkip: () -> Unit) {
+    val stop = tourStops[step]
+    val last = step == tourStops.lastIndex
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    var coachRoot by remember { mutableStateOf(Offset(60f, 500f)) }
+
+    val hole = tourBounds["tab${stop.tab}"]
+    val target = if (hole == null) Rect.Zero else Rect(hole.left - origin.x, hole.top - origin.y, hole.right - origin.x, hole.bottom - origin.y)
+    val springSpec = spring<Float>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+    val l by animateFloatAsState(target.left, springSpec, label = "spotL")
+    val t by animateFloatAsState(target.top, springSpec, label = "spotT")
+    val r by animateFloatAsState(target.right, springSpec, label = "spotR")
+    val b by animateFloatAsState(target.bottom, springSpec, label = "spotB")
+
+    val dx = target.center.x - (coachRoot.x - origin.x)
+    val dy = target.center.y - (coachRoot.y - origin.y)
+    val angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+
+    val inf = rememberInfiniteTransition(label = "spotInf")
+    val glow by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
+
+    Box(
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                // rgba(0,0,0,0.75) dim, with a glowing cut-out around the spotlighted tab.
+                drawRect(Color(0f, 0f, 0f, 0.75f))
+                val w = r - l
+                val h = b - t
+                if (w > 0f && h > 0f) {
+                    val cr = CornerRadius(22.dp.toPx())
+                    drawRoundRect(Color.Transparent, Offset(l, t), Size(w, h), cr, blendMode = BlendMode.Clear)
+                    drawRoundRect(Primary.copy(alpha = 0.12f * glow), Offset(l - 6.dp.toPx(), t - 6.dp.toPx()), Size(w + 12.dp.toPx(), h + 12.dp.toPx()), CornerRadius(28.dp.toPx()), style = Stroke(10.dp.toPx()))
+                    drawRoundRect(Primary.copy(alpha = 0.35f * glow), Offset(l - 2.dp.toPx(), t - 2.dp.toPx()), Size(w + 4.dp.toPx(), h + 4.dp.toPx()), CornerRadius(24.dp.toPx()), style = Stroke(3.dp.toPx()))
+                    drawRoundRect(Primary.copy(alpha = glow), Offset(l, t), Size(w, h), cr, style = Stroke(2.dp.toPx()))
+                }
+                drawContent()
+            }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                CoachFigure(
+                    angleDeg = angle, cheer = last,
+                    modifier = Modifier.onGloballyPositioned { coachRoot = it.boundsInRoot().center }
+                )
+                Spacer(Modifier.width(6.dp))
+                AnimatedContent(
+                    targetState = step,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(260)) + scaleIn(initialScale = 0.94f, animationSpec = tween(260))) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 1.04f, animationSpec = tween(140)))
+                    },
+                    label = "tourCard"
+                ) { s -> TourCard(s, onNext, onSkip) }
             }
         }
     }
@@ -1485,7 +1587,7 @@ private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: Li
 }
 
 @Composable
-private fun ProfileSummary(name: String, age: String, country: String, region: String, googleEmail: String, onSignOut: () -> Unit, onRestart: () -> Unit) {
+private fun ProfileSummary(name: String, age: String, country: String, region: String, googleEmail: String, onSignOut: () -> Unit, onRestart: () -> Unit, onReplayTour: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 110.dp)) {
         Reveal(0) {
             Column {
@@ -1517,6 +1619,7 @@ private fun ProfileSummary(name: String, age: String, country: String, region: S
             }
         }
         Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onReplayTour) { Text("Replay app tour", color = Accent) }
         TextButton(onClick = onRestart) { Text("Restart onboarding", color = Primary) }
     }
 }
