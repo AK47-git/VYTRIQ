@@ -537,68 +537,12 @@ private fun InfoPill(icon: ImageVector, text: String) {
 // ---------- Motion, navigation & onboarding ----------
 
 // Softly drifting colour glow: keeps backgrounds alive without distracting from content.
-@Composable
-private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "backdrop")
-    val phase by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "phase"
-    )
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(AppBg)
-        val w = size.width
-        val h = size.height
-        drawRect(Brush.radialGradient(listOf(Primary.copy(alpha = .30f), Color.Transparent),
-            center = Offset(w * (.15f + .25f * phase), h * .18f), radius = w * .8f))
-        drawRect(Brush.radialGradient(listOf(Accent.copy(alpha = .26f), Color.Transparent),
-            center = Offset(w * (.9f - .25f * phase), h * .78f), radius = w * .9f))
-    }
-}
 
 // Springy press feedback: the element shrinks slightly while pressed, then bounces back.
-@Composable
-private fun Modifier.bouncy(enabled: Boolean = true, onClick: () -> Unit): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed && enabled) .95f else 1f,
-        spring(dampingRatio = .55f, stiffness = Spring.StiffnessMedium),
-        label = "bounce"
-    )
-    return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
-}
 
 // Staggered entrance: each block fades and rises in shortly after the previous one.
-@Composable
-private fun Reveal(index: Int, content: @Composable () -> Unit) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(70L * index); shown = true }
-    AnimatedVisibility(
-        visible = shown,
-        enter = fadeIn(tween(480)) + slideInVertically(tween(480, easing = FastOutSlowInEasing)) { it / 5 }
-    ) { content() }
-}
 
 // Selectable chip with animated colour, a check mark and a spring press.
-@Composable
-private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) Primary else ElevatedBg, tween(260), label = "chipBg")
-    val borderColor by animateColorAsState(if (selected) Primary else TextMuted.copy(alpha = .4f), tween(260), label = "chipBorder")
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, borderColor, RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-            .bouncy { onClick() },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AnimatedVisibility(visible = selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp).padding(end = 4.dp))
-        }
-        Text(label, color = TextPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-    }
-}
 
 // Onboarding hero: the VYTRIQ logo breathing gently on the brand gradient.
 @Composable
@@ -698,48 +642,6 @@ private fun WelcomeScreen(onContinue: () -> Unit) {
 }
 
 // "Continue with Google" card: shows the signed-in account, or the sign-in button.
-@Composable
-private fun GoogleSignInCard(googleEmail: String, signingIn: Boolean, error: String, onSignIn: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
-        Column(Modifier.padding(18.dp)) {
-            if (googleEmail.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Success)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Signed in with Google", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(googleEmail, color = TextMuted, fontSize = 13.sp)
-                    }
-                }
-            } else {
-                Text("Sign in with Google", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Use your Gmail account to fill in your profile. It stays on this device.",
-                    color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = onSignIn,
-                    enabled = !signingIn,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TextPrimary, contentColor = AppBg,
-                        disabledContainerColor = ElevatedBg, disabledContentColor = TextMuted
-                    )
-                ) {
-                    if (signingIn) CircularProgressIndicator(Modifier.size(20.dp), color = Primary, strokeWidth = 2.dp)
-                    else Text("Continue with Google", fontWeight = FontWeight.Bold)
-                }
-                if (error.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(error, color = Accent, fontSize = 13.sp, lineHeight = 18.sp)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
