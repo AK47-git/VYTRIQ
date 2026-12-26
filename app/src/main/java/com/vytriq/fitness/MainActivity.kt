@@ -725,17 +725,6 @@ private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
             center = Offset(w * (.9f - .25f * phase), h * .78f), radius = w * .9f))
     }
 }
-
-@Composable
-private fun Reveal(index: Int, content: @Composable () -> Unit) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(70L * index); shown = true }
-    AnimatedVisibility(
-        visible = shown,
-        enter = fadeIn(tween(480)) + slideInVertically(tween(480, easing = FastOutSlowInEasing)) { it / 5 }
-    ) { content() }
-}
-
 // ---------- Home ----------
 
 @OptIn(ExperimentalMaterial3Api::class)
