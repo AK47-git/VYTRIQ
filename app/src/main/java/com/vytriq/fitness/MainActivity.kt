@@ -707,9 +707,20 @@ private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
     }
 }
 
-private fun TweenProbe() {
-    val spec = tween<Float>(durationMillis = 300)
-    val rep = infiniteRepeatable(animation = spec, repeatMode = RepeatMode.Reverse)
+@Composable
+private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition()
+    val phase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8000),
+            repeatMode = RepeatMode.Reverse
+        )
+    )
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(AppBg)
+    }
 }
 
 // ---------- Home ----------
