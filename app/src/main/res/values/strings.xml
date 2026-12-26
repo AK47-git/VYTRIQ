@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OAuth 2.0 *Web* client ID from Google Cloud Console (APIs & Services > Credentials).
+         Required for "Continue with Google". Leave empty until it is created. -->
+    <string name="google_web_client_id"></string>
+</resources>
