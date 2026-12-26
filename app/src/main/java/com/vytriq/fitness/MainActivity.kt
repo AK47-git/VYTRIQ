@@ -736,37 +736,6 @@ private fun Reveal(index: Int, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-@Composable
-private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) Primary else ElevatedBg, tween(260), label = "chipBg")
-    val borderColor by animateColorAsState(if (selected) Primary else TextMuted.copy(alpha = .4f), tween(260), label = "chipBorder")
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, borderColor, RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-            .bouncy { onClick() },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        AnimatedVisibility(visible = selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp).padding(end = 4.dp))
-        }
-        Text(label, color = TextPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-    }
-}
-
-@Composable
-private fun Modifier.bouncy(enabled: Boolean = true, onClick: () -> Unit): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed && enabled) .95f else 1f,
-        spring(dampingRatio = .55f, stiffness = Spring.StiffnessMedium),
-        label = "bounce"
-    )
-    return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(interactionSource = interaction, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
-}
-
 // ---------- Home ----------
 
 @OptIn(ExperimentalMaterial3Api::class)
