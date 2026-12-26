@@ -410,6 +410,8 @@ private fun ScreenHeader(kicker: String, title: String, subtitle: String) {
     }
 }
 
+private val fieldShape = RoundedCornerShape(14.dp)
+
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Primary, focusedLabelColor = Primary, cursorColor = Primary,
