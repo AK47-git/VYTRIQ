@@ -78,7 +78,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import com.vytriq.fitness.auth.GoogleSignIn
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -233,13 +232,7 @@ private fun VytriqApp() {
         scope.launch {
             signingIn = true
             signInError = ""
-            GoogleSignIn.signIn(context, context.getString(R.string.google_web_client_id))
-                .onSuccess { account ->
-                    googleEmail = account.email
-                    if (name.isBlank()) name = account.name
-                    persist()
-                }
-                .onFailure { e -> signInError = GoogleSignIn.describe(e) }
+            signInError = "Google sign-in is temporarily unavailable."
             signingIn = false
         }
     }
