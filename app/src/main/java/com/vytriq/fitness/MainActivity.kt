@@ -255,8 +255,7 @@ private fun VytriqApp() {
         return
     }
     if (stage == 1) {
-        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it },
-            googleEmail = googleEmail, signingIn = signingIn, signInError = signInError, onGoogleSignIn = { signInWithGoogle() }) {
+        ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it }) {
             if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
                 stage = 2; persist()
             }
@@ -264,7 +263,7 @@ private fun VytriqApp() {
         return
     }
     if (stage == 2) {
-        TourScreen(tourPage, { tourPage++ }, { tourPage = (tourPage - 1).coerceAtLeast(0) }) {
+        TourScreen(tourPage, { tourPage++ }) {
             stage = 3; persist()
         }
         return
@@ -329,7 +328,7 @@ private fun VytriqApp() {
                         lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
                         dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
                     3 -> ProgressScreen(water, movement, meals.size, weekly)
-                    else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() })
+                    else -> ProfileSummary(name, age, country, region, onRestart = { stage = 0; persist() })
                 }
                 }
                 // Floating pill nav sits over the content.
@@ -746,127 +745,67 @@ private fun GoogleSignInCard(googleEmail: String, signingIn: Boolean, error: Str
 }
 
 @Composable
-private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, googleEmail: String, signingIn: Boolean, signInError: String, onGoogleSignIn: () -> Unit, onContinue: () -> Unit) {
+private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, onAge: (String) -> Unit, country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, onContinue: () -> Unit) {
     val fieldShape = RoundedCornerShape(14.dp)
-    Box(Modifier.fillMaxSize().background(AppBg)) {
-        AnimatedBackdrop()
-        Column(
-            Modifier.fillMaxSize().systemBarsPadding().imePadding()
-                .verticalScroll(rememberScrollState()).padding(24.dp)
-        ) {
-            Reveal(0) { BrandMark(64.dp) }
-            Spacer(Modifier.height(18.dp))
-            Reveal(1) {
-                Column {
-                    Text("Your account", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Let's set up your VYTRIQ profile.", color = TextMuted, fontSize = 15.sp)
-                }
+    Column(
+        Modifier.fillMaxSize().background(AppBg).systemBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp)
+    ) {
+        Spacer(Modifier.height(16.dp))
+        BrandMark()
+        Spacer(Modifier.height(18.dp))
+        Text("Your account", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Let's set up your VYTRIQ profile.", color = TextMuted, fontSize = 15.sp)
+        Spacer(Modifier.height(20.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Sign in with Google", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Google account sign-in is being connected to VYTRIQ's secure backend. Until the Google OAuth client is configured, this build keeps your profile on this device.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
             }
-            Spacer(Modifier.height(20.dp))
-            Reveal(2) { GoogleSignInCard(googleEmail, signingIn, signInError, onGoogleSignIn) }
-            Spacer(Modifier.height(16.dp))
-            Reveal(3) {
-                OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-            }
-            Spacer(Modifier.height(10.dp))
-            Reveal(4) {
-                OutlinedTextField(value = age, onValueChange = { onAge(it.filter(Char::isDigit).take(3)) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-            }
-            Spacer(Modifier.height(10.dp))
-            Reveal(5) {
-                OutlinedTextField(value = country, onValueChange = onCountry, label = { Text("Country") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-            }
-            Spacer(Modifier.height(10.dp))
-            Reveal(6) {
-                OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
-            }
-            Spacer(Modifier.height(20.dp))
-            Reveal(7) {
-                Button(
-                    onClick = onContinue,
-                    enabled = name.isNotBlank() && (age.toIntOrNull() ?: 0) in 13..100 && country.isNotBlank(),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
-                ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
-            }
-            Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = name, onValueChange = onName, label = { Text("What should we call you?") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = age, onValueChange = { onAge(it.filter(Char::isDigit).take(3)) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = country, onValueChange = onCountry, label = { Text("Country") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = region, onValueChange = onRegion, label = { Text("State / region (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = fieldShape, colors = fieldColors())
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onContinue,
+            enabled = name.isNotBlank() && age.toIntOrNull() in 13..100 && country.isNotBlank(),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
+        ) { Text("Create my profile →", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun TourScreen(page: Int, onNext: () -> Unit, onBack: () -> Unit, onDone: () -> Unit) {
+private fun TourScreen(page: Int, onNext: () -> Unit, onDone: () -> Unit) {
     val titles = listOf("Your home, at a glance", "Train your way", "Fuel with familiar foods", "Progress without pressure")
     val descriptions = listOf("Your name, weekly activity graph and simple daily check-ins live here.", "Build a routine from your experience, schedule and available equipment—or pick a session.", "Choose your country, regional staples, food preferences and allergies for relevant meal ideas.", "Track consistency over time. Your progress is information, not a judgement.")
     val icons = listOf(Icons.Filled.Home, Icons.Filled.FitnessCenter, Icons.Filled.Restaurant, Icons.Filled.ShowChart)
-    val p = page.coerceIn(0, 3)
-    val swipeThreshold = with(LocalDensity.current) { 60.dp.toPx() }
-    var swipe by remember { mutableStateOf(0f) }
-    Box(Modifier.fillMaxSize().background(AppBg).systemBarsPadding()) {
-        AnimatedBackdrop()
-        Column(
-            Modifier.fillMaxSize().padding(26.dp)
-                .pointerInput(p) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { swipe = 0f },
-                        onDragEnd = {
-                            if (swipe < -swipeThreshold && p < 3) onNext()
-                            else if (swipe > swipeThreshold && p > 0) onBack()
-                        },
-                        onHorizontalDrag = { _, amount -> swipe += amount }
-                    )
-                },
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("QUICK TOUR  •  ${p + 1}/4", color = Primary, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(4) { i ->
-                    val dotWidth by animateDpAsState(if (i == p) 26.dp else 8.dp, label = "dot$i")
-                    Box(Modifier.width(dotWidth).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == p) Primary else ElevatedBg))
-                }
+    Column(Modifier.fillMaxSize().background(AppBg).systemBarsPadding().padding(26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("QUICK TOUR  •  ${page + 1}/4", color = Primary, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) { i ->
+                Box(Modifier.width(if (i == page) 24.dp else 8.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (i == page) Primary else ElevatedBg))
             }
-            Spacer(Modifier.height(26.dp))
-            AnimatedContent(
-                targetState = p,
-                transitionSpec = {
-                    (fadeIn(tween(350)) + slideInHorizontally(tween(350)) { if (targetState > initialState) it / 4 else -it / 4 }) togetherWith fadeOut(tween(180))
-                },
-                label = "tour"
-            ) { current ->
-                val transition = rememberInfiniteTransition(label = "tourIcon")
-                val pulse by transition.animateFloat(
-                    initialValue = 1f, targetValue = 1.08f,
-                    animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "tourPulse"
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(128.dp).clip(RoundedCornerShape(36.dp))
-                            .background(Brush.linearGradient(listOf(CardBg, ElevatedBg)))
-                            .border(1.dp, Primary.copy(alpha = .35f), RoundedCornerShape(36.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(icons[current], contentDescription = null, tint = Primary,
-                            modifier = Modifier.size(56.dp).graphicsLayer { scaleX = pulse; scaleY = pulse })
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Text(titles[current], color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Text(descriptions[current], color = TextMuted, fontSize = 15.sp, lineHeight = 23.sp)
-                }
-            }
-            Spacer(Modifier.height(26.dp))
-            Button(
-                onClick = { if (p < 3) onNext() else onDone() },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)
-            ) { Text(if (p < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
-            TextButton(onClick = onDone) { Text("Skip tour", color = TextMuted) }
         }
+        Spacer(Modifier.height(26.dp))
+        Box(Modifier.size(116.dp).clip(RoundedCornerShape(32.dp)).background(CardBg), contentAlignment = Alignment.Center) { Icon(icons[page.coerceIn(0, 3)], null, tint = Accent, modifier = Modifier.size(54.dp)) }
+        Spacer(Modifier.height(24.dp))
+        Text(titles[page.coerceIn(0, 3)], color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(descriptions[page.coerceIn(0, 3)], color = TextMuted, fontSize = 15.sp, lineHeight = 23.sp)
+        Spacer(Modifier.height(26.dp))
+        Button(onClick = { if (page < 3) onNext() else onDone() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text(if (page < 3) "Next feature →" else "Let's start →", fontWeight = FontWeight.Bold) }
+        TextButton(onClick = onDone) { Text("Skip tour", color = TextMuted) }
     }
 }
 
@@ -1391,50 +1330,28 @@ private fun ProgressScreen(water: Int, movement: Int, mealCount: Int, weekly: Li
 }
 
 @Composable
-private fun ProfileSummary(name: String, age: String, country: String, region: String, googleEmail: String, onSignOut: () -> Unit, onRestart: () -> Unit) {
+private fun ProfileSummary(name: String, age: String, country: String, region: String, onRestart: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 110.dp)) {
-        Reveal(0) {
-            Column {
-                BrandMark(64.dp); Spacer(Modifier.height(18.dp))
-                Text("Your profile", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(name, color = Accent, fontSize = 20.sp)
+        Spacer(Modifier.height(16.dp))
+        BrandMark(64.dp); Spacer(Modifier.height(18.dp))
+        Text("Your profile", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(name, color = Accent, fontSize = 20.sp)
+        Spacer(Modifier.height(16.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileRow("AGE", "$age years")
+                ProfileRow("COUNTRY", country)
+                if (region.isNotBlank()) ProfileRow("REGION", region)
             }
         }
         Spacer(Modifier.height(16.dp))
-        Reveal(1) {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ProfileRow("AGE", "$age years")
-                    ProfileRow("COUNTRY", country)
-                    if (region.isNotBlank()) ProfileRow("REGION", region)
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Reveal(2) {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    SectionLabel("GOOGLE ACCOUNT")
-                    Spacer(Modifier.height(6.dp))
-                    if (googleEmail.isNotBlank()) {
-                        Text(googleEmail, color = TextPrimary, fontSize = 15.sp)
-                        TextButton(onClick = onSignOut) { Text("Sign out", color = Primary) }
-                    } else {
-                        Text("Not signed in. You can sign in with Google from the Profile setup screen.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Reveal(3) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("Your profile is currently stored only on this device. Cloud account sync will need secure sign-in and backend setup.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
-            }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text("Your profile is currently stored only on this device. Cloud account sync will need secure sign-in and backend setup.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
         }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onRestart) { Text("Restart onboarding", color = Primary) }
