@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import com.vytriq.fitness.reminders.ReminderScheduler
 import kotlinx.coroutines.delay
@@ -1740,6 +1742,7 @@ private fun WorkoutPlanView(plan: WeekPlan, done: Set<String>, history: Set<Stri
                 }
             }
         } else {
+            item { key(dayIndex) { RestTimer(day.exercises.firstOrNull()?.restSec ?: 60) } }
             item { SectionHead(day.title, "About ${day.minutes} min • ${day.exercises.size} exercises") }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
@@ -1796,6 +1799,61 @@ private fun WorkoutPlanView(plan: WeekPlan, done: Set<String>, history: Set<Stri
             confirmButton = { TextButton(onClick = { confirm = false; onComplete(dayIndex) }) { Text("Complete", color = Primary, fontWeight = FontWeight.Bold) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Not yet", color = TextMuted) } }
         )
+    }
+}
+
+// Rest countdown between sets. The ring animates as time runs down; the phone buzzes when rest ends.
+@Composable
+private fun RestTimer(plannedSeconds: Int) {
+    val haptic = LocalHapticFeedback.current
+    var total by remember { mutableIntStateOf(plannedSeconds.coerceAtLeast(10)) }
+    var left by remember { mutableIntStateOf(total) }
+    var running by remember { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        while (running && left > 0) {
+            delay(1000)
+            if (running) left -= 1
+        }
+        if (running && left <= 0) {
+            running = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    val progress by animateFloatAsState(if (total == 0) 0f else left / total.toFloat(), tween(900, easing = LinearEasing), label = "restProgress")
+    val presets = listOf(30, 60, 90).toMutableList().apply { if (plannedSeconds !in this) add(plannedSeconds) }.distinct()
+    Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("REST TIMER", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+            Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(), color = Primary, trackColor = ElevatedBg, strokeWidth = 10.dp)
+                Text("%d:%02d".format(left / 60, left % 60), color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { sec ->
+                    SelectChip(if (sec % 60 == 0) "${sec / 60} min" else "${sec}s", selected = total == sec) {
+                        total = sec; left = sec; running = false
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { if (left == 0) left = total; running = !running },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)
+                ) {
+                    Text(
+                        when {
+                            running -> "Pause"
+                            left == 0 -> "Start again"
+                            left < total -> "Resume"
+                            else -> "Start rest"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                TextButton(onClick = { running = false; left = total }) { Text("Reset", color = TextMuted) }
+            }
+        }
     }
 }
 
