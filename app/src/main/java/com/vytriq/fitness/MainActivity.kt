@@ -70,6 +70,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1390,15 +1391,63 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
         .filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }
         .filter { filter == "All" || it.category == filter }
     val listState = rememberLazyListState()
+    // Workout flow. Drafts are stored under "wq_", the saved plan's answers under "wp_".
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("vytriq_local", Context.MODE_PRIVATE) }
+    var workoutMode by remember { mutableIntStateOf(0) } // 0 hub, 1 questions, 2 building, 3 plan
+    var wAnswers by remember { mutableStateOf(loadWorkoutMap(prefs, "wq_").ifEmpty { loadWorkoutMap(prefs, "wp_") }) }
+    var wPlanAnswers by remember { mutableStateOf(loadWorkoutMap(prefs, "wp_")) }
+    var wHasPlan by remember { mutableStateOf(prefs.getBoolean("wplan", false)) }
+    var wDone by remember { mutableStateOf(prefs.getStringSet("wdone", emptySet())?.toSet() ?: emptySet()) }
+    var wHistory by remember { mutableStateOf(prefs.getStringSet("whist", emptySet())?.toSet() ?: emptySet()) }
+    val weekPlan = remember(wPlanAnswers) { buildWeekPlan(wPlanAnswers) }
     val scope = rememberCoroutineScope()
+    if (workoutMode == 1) {
+        WorkoutQuestionnaire(
+            answers = wAnswers, prefill = age,
+            onAnswer = { k, v -> wAnswers = wAnswers + (k to v); saveWorkoutMap(prefs, "wq_", wAnswers) },
+            onExit = { workoutMode = 0 },
+            onDone = { workoutMode = 2 }
+        )
+        return
+    }
+    if (workoutMode == 2) {
+        WorkoutGenerating {
+            wPlanAnswers = wAnswers
+            saveWorkoutMap(prefs, "wp_", wAnswers)
+            prefs.edit().putBoolean("wplan", true).putStringSet("wdone", emptySet()).apply()
+            wDone = emptySet()
+            wHasPlan = true
+            workoutMode = 3
+        }
+        return
+    }
+    if (workoutMode == 3) {
+        WorkoutPlanView(
+            plan = weekPlan, done = wDone, history = wHistory,
+            workoutTime = workoutTime, onWorkoutTime = onWorkoutTime,
+            onToggle = { key ->
+                wDone = if (key in wDone) wDone - key else wDone + key
+                prefs.edit().putStringSet("wdone", wDone).apply()
+            },
+            onComplete = { dayIndex ->
+                val d = weekPlan.days[dayIndex]
+                wHistory = wHistory + "${todayIso()}|${d.weekday}|${d.title}"
+                prefs.edit().putStringSet("whist", wHistory).apply()
+            },
+            onBack = { workoutMode = 0 }
+        )
+        return
+    }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 0: hero. Its button scrolls to the builder (index 6).
+        // 0: hero. Its button opens the questionnaire.
         item {
             ExploreHero(
                 kicker = "TRAIN", title = "Your training.", accent = "Your rules.",
                 body = "Choose a style to explore, or build a routine around your goal, schedule and equipment.",
                 cta = "Build your personalised routine",
-                onCta = { scope.launch { listState.animateScrollToItem(6) } }
+                onCta = { workoutMode = 1 }
             )
         }
         // 1-2: explore tiles. Each tile filters the session list below (index 9).
@@ -1429,27 +1478,20 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                 onOpen = { onOpen(workoutLibrary.first()) }
             )
         }
-        // 5-6: personalised builder (the card is index 6).
-        item { SectionHead("Build your routine", "Tell us your goal, schedule and equipment.") }
+        // 5-6: your routine. Opens the questionnaire, or shows the saved plan.
+        item { SectionHead("Your routine", "Built from your answers and saved on this device.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ChoiceRow("Goal", listOf("General fitness", "Strength", "Endurance", "Mobility"), goal, onGoal)
-                    ChoiceRow("Experience", listOf("New to exercise", "Some experience", "Experienced"), experience, onExperience)
-                    ChoiceRow("Schedule", listOf("2 days", "3 days", "4 days", "5 days"), days, onDays)
-                    ChoiceRow("Equipment", listOf("No equipment", "Home basics", "Gym access"), equipment, onEquipment)
-                    SectionLabel("WORKOUT START TIME")
-                    TimePickerRow("Remind me at", workoutTime, onWorkoutTime)
-                    Text("We'll send a reminder at this time each day. You can change it any time.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
-                    Button(onClick = onCreate, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Build my routine", fontWeight = FontWeight.Bold) }
-                    if (planReady) {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ElevatedBg).padding(14.dp)) {
-                            Text("YOUR STARTER PLAN", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Text("$days • $goal • $experience • $equipment", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Start with the beginner-friendly sessions below and adjust to how you feel.", color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
-                        }
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (wHasPlan) {
+                        Text("ACTIVE PLAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                        Text(weekPlan.summary, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
+                        Text("Completed sessions: ${wHistory.size}", color = TextMuted, fontSize = 13.sp)
+                        Button(onClick = { workoutMode = 3 }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("View my plan", fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = { workoutMode = 1 }) { Text("Change my answers", color = Accent) }
+                    } else {
+                        Text("Answer 15 quick questions, one at a time. Your routine is built from your answers.", color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
+                        Button(onClick = { workoutMode = 1 }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Build my routine", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -1503,6 +1545,297 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
             }
         }
         item { Text("Move at a comfortable pace. Stop if you feel pain, dizziness or unwell. If you have a health concern, ask a qualified professional before starting.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp) }
+    }
+}
+
+// ---------- Workout flow: questionnaire, building, plan ----------
+
+// Saved maps are stored with a prefix in the same local preferences file.
+private fun loadWorkoutMap(prefs: android.content.SharedPreferences, prefix: String): Map<String, String> =
+    prefs.all.filterKeys { it.startsWith(prefix) }
+        .mapKeys { it.key.removePrefix(prefix) }
+        .mapValues { it.value?.toString().orEmpty() }
+
+private fun saveWorkoutMap(prefs: android.content.SharedPreferences, prefix: String, values: Map<String, String>) {
+    val editor = prefs.edit()
+    prefs.all.keys.filter { it.startsWith(prefix) }.forEach { editor.remove(it) }
+    values.forEach { (k, v) -> editor.putString(prefix + k, v) }
+    editor.apply()
+}
+
+// One question at a time. Choices advance on tap; the rest use Next. Back returns to the previous question.
+@Composable
+private fun WorkoutQuestionnaire(answers: Map<String, String>, prefill: String, onAnswer: (String, String) -> Unit, onExit: () -> Unit, onDone: () -> Unit) {
+    var index by remember { mutableIntStateOf(0) }
+    val total = workoutQuestions.size
+    val progress by animateFloatAsState((index + 1f) / total, tween(400), label = "wqProgress")
+    val next: () -> Unit = { if (index < total - 1) index++ else onDone() }
+    BackHandler { if (index > 0) index-- else onExit() }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (index > 0) index-- else onExit() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("${index + 1} of $total", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(48.dp))
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            color = Primary,
+            trackColor = CardBg
+        )
+        Spacer(Modifier.height(18.dp))
+        AnimatedContent(
+            targetState = index,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(tween(260)) + slideInHorizontally(tween(320)) { if (targetState > initialState) it / 5 else -it / 5 }) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { if (targetState > initialState) -it / 5 else it / 5 })
+            },
+            label = "wqPage"
+        ) { i ->
+            QuestionPage(workoutQuestions[i], answers, prefill, onAnswer, next, isLast = i == total - 1)
+        }
+    }
+}
+
+@Composable
+private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefill: String, onAnswer: (String, String) -> Unit, next: () -> Unit, isLast: Boolean) {
+    val scope = rememberCoroutineScope()
+    val current = answers[q.id].orEmpty()
+    val picks = current.split("|").filter { it.isNotBlank() }.toSet()
+    val showNext = q.kind != QKind.Choice || (q.id == "q12" && current == "Yes")
+    val canNext = when (q.kind) {
+        QKind.Number -> current.toIntOrNull()?.let { it in 13..100 } == true
+        QKind.Multi -> picks.isNotEmpty()
+        QKind.Text -> true
+        QKind.Choice -> current.isNotBlank()
+    }
+    LaunchedEffect(q.id) {
+        if (q.kind == QKind.Number && current.isBlank() && prefill.isNotBlank()) onAnswer(q.id, prefill)
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(q.text, color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Black, lineHeight = 32.sp)
+        if (q.hint.isNotBlank()) Text(q.hint, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(6.dp))
+        when (q.kind) {
+            QKind.Number -> FilledField(current, { onAnswer(q.id, it.filter(Char::isDigit).take(3)) }, "Your age")
+            QKind.Text -> FilledField(current, { onAnswer(q.id, it) }, "Type here (optional)")
+            QKind.Choice -> q.options.forEach { opt ->
+                OptionCard(opt, selected = current == opt) {
+                    onAnswer(q.id, opt)
+                    if (!(q.id == "q12" && opt == "Yes")) scope.launch { delay(230); next() }
+                }
+            }
+            QKind.Multi -> q.options.forEach { opt ->
+                OptionCard(opt, selected = opt in picks) {
+                    val updated = if (opt in picks) picks - opt else picks + opt
+                    onAnswer(q.id, updated.joinToString("|"))
+                }
+            }
+        }
+        if (q.id == "q12" && current == "Yes") {
+            FilledField(answers["q12_detail"].orEmpty(), { onAnswer("q12_detail", it) }, "Describe it (optional)")
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (q.optional && current.isBlank()) TextButton(onClick = next) { Text("Skip", color = TextMuted) }
+            Spacer(Modifier.weight(1f))
+            if (showNext) {
+                Button(
+                    onClick = next, enabled = canNext,
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
+                ) { Text(if (isLast) "Build my routine" else "Next", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionCard(label: String, selected: Boolean, onClick: () -> Unit) {
+    val border by animateColorAsState(if (selected) Accent else CardBg, tween(220), label = "optBorder")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(if (selected) ElevatedBg else CardBg)
+            .border(2.dp, border, RoundedCornerShape(18.dp))
+            .bouncy(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = TextPrimary, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Accent)
+    }
+}
+
+// Shown while the plan is built from the answers. Uses the same pulse for every build.
+@Composable
+private fun WorkoutGenerating(onReady: () -> Unit) {
+    val inf = rememberInfiniteTransition(label = "generating")
+    val pulse by inf.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    LaunchedEffect(Unit) { delay(1800); onReady() }
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(
+            Modifier.size(132.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Accent.copy(alpha = .6f), Primary.copy(alpha = .2f), Color.Transparent))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Bolt, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(44.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Building your routine", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Balancing your days, rest and recovery from your answers.", color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
+    }
+}
+
+@Composable
+private fun WorkoutPlanView(plan: WeekPlan, done: Set<String>, history: Set<String>, workoutTime: String, onWorkoutTime: (String) -> Unit, onToggle: (String) -> Unit, onComplete: (Int) -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var dayIndex by remember { mutableIntStateOf(plan.days.indexOfFirst { it.isWorkout }.coerceAtLeast(0)) }
+    var confirm by remember { mutableStateOf(false) }
+    val day = plan.days[dayIndex]
+    val allDone = day.isWorkout && day.exercises.indices.all { "$dayIndex:$it" in done }
+    val completedToday = day.isWorkout && history.any { it.startsWith("${todayIso()}|${day.weekday}|") }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Train", tint = TextPrimary) }
+                Column {
+                    Text("YOUR ROUTINE", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                    Text(plan.summary, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("PROGRESSION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                    Text(plan.progression, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                    plan.notes.forEach { Text("• $it", color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp) }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                plan.days.forEachIndexed { i, d ->
+                    DayChip(d.weekday, d.isWorkout, i == dayIndex, Modifier.weight(1f)) { dayIndex = i }
+                }
+            }
+        }
+        item { TimePickerRow("Remind me at", workoutTime, onWorkoutTime) }
+        if (!day.isWorkout) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("RECOVERY", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                        Text(day.restNote, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+        } else {
+            item { SectionHead(day.title, "About ${day.minutes} min • ${day.exercises.size} exercises") }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("WARM-UP", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                        day.warmUp.forEach { Text("• $it", color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp) }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    day.exercises.forEachIndexed { i, pe ->
+                        ExerciseCard(pe, done = "$dayIndex:$i" in done) { onToggle("$dayIndex:$i") }
+                    }
+                }
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("COOL-DOWN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                        day.cooldown.forEach { Text("• $it", color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp) }
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = { confirm = true },
+                    enabled = allDone && !completedToday,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
+                ) {
+                    Text(
+                        when {
+                            completedToday -> "Completed today"
+                            allDone -> "Complete session"
+                            else -> "Tick every exercise to finish"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        item {
+            Text("Move at a comfortable pace. Stop if you feel pain, dizziness or unwell. If you have a health concern, ask a qualified professional before starting.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Mark this session complete?") },
+            text = { Text("It will be added to your completed sessions.") },
+            confirmButton = { TextButton(onClick = { confirm = false; onComplete(dayIndex) }) { Text("Complete", color = Primary, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Not yet", color = TextMuted) } }
+        )
+    }
+}
+
+@Composable
+private fun DayChip(label: String, workout: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Primary else CardBg, tween(260), label = "dayBg")
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(bg).bouncy(onClick = onClick).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(if (workout) Success else Color.Transparent))
+    }
+}
+
+@Composable
+private fun ExerciseCard(pe: PlannedExercise, done: Boolean, onToggle: () -> Unit) {
+    val edge by animateColorAsState(if (done) Success else CardBg, tween(300), label = "exerciseEdge")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(CardBg)
+            .border(1.5.dp, edge, RoundedCornerShape(18.dp))
+            .bouncy(onClick = onToggle)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(pe.exercise.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("${pe.sets} × ${pe.reps} • rest ${pe.restSec}s" + if (pe.extraSet) " • extra set" else "", color = Accent, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(if (done) Success else ElevatedBg),
+                contentAlignment = Alignment.Center
+            ) {
+                if (done) Icon(Icons.Filled.Check, contentDescription = "Done", tint = AppBg, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(pe.exercise.how, color = TextMuted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("Alternative: ${pe.exercise.alternative}", color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp)
     }
 }
 
