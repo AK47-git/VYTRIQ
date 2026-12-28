@@ -1,0 +1,23 @@
+VYTRIQ image sources (search results, licence must be checked before release)
+Photos in app/src/main/res/drawable-nodpi/ were found by web search. Several sources are paid stock sites
+(Freepik, Adobe Stock, Dreamstime, Getty) and need a licence for app use. Replace them with licence-cleared
+photos (for example Pexels or Unsplash) before store release.
+
+fuel_south_indian.jpg       https://stock.adobe.com/search?k=south+indian+thali
+fuel_north_indian.jpg       https://dreamstime.com/photos-images/indian-food-paneer-dal.html
+fuel_vegetarian.jpg         https://www.freepik.com/free-photos-vectors/vegan-bowl
+fuel_vegan.jpg              https://www.freepik.com/free-photos-vectors/vegan-buddha-bowl
+fuel_eggetarian.jpg         https://www.carolinescooking.com/vegetable-egg-fried-rice/
+fuel_non_vegetarian.jpg     https://www.dreamstime.com/photos-images/fish-curry-rice.html
+fuel_balanced.jpg           https://www.freepik.com/free-photos-vectors/grilled-chicken-salad
+fuel_quick.jpg              https://www.purewow.com/food/easy-fast-lunch-recipes
+fuel_budget.jpg             https://www.reddit.com/r/budgetfood/comments/u0uve4/
+fuel_continental.jpg        https://pexels.com/photo/foods-on-plate-topped-with-egg-cups-with-boiled-eggs-2402503
+fuel_mediterranean.jpg      https://stockcake.com/i/delicious-hummus-plate_1383195_916606
+fuel_asian.jpg              https://suebeehomemaker.com/chicken-vegetable-stir-fry-recipe/
+train_strength.jpg          https://pexels.com/photo/man-lifting-barbell-at-gym-15596429
+train_cardio.jpg            https://dreamstime.com/photos-images/runner-sunrise.html
+train_mobility.jpg          https://pexels.com/search/yoga%20stretching
+train_legs.jpg              https://www.freepik.com/free-photos-vectors/squat-gym
+train_bodyweight.jpg        https://gettyimages.com/photos/bodyweight-exercise
+train_fullbody.jpg          https://dreamstime.com/photos-images/fitness-dark-background.html

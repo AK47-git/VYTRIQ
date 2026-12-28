@@ -96,6 +96,9 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import android.provider.Settings
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -152,11 +155,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun VytriqTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Primary, secondary = Accent, background = AppBg, surface = CardBg,
-        onPrimary = TextPrimary, onBackground = TextPrimary, onSurface = TextPrimary
-    ), content = content)
+    // Reduced motion: true when the system has animations turned off (Remove animations).
+    val ctx = LocalContext.current
+    val reduce = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    CompositionLocalProvider(LocalReduceMotion provides reduce) {
+        MaterialTheme(colorScheme = darkColorScheme(
+            primary = Primary, secondary = Accent, background = AppBg, surface = CardBg,
+            onPrimary = TextPrimary, onBackground = TextPrimary, onSurface = TextPrimary
+        ), content = content)
+    }
 }
+
+private val LocalReduceMotion = compositionLocalOf { false }
+
+// Neumorphic raised surface: layered soft shadow, a faint top highlight and a gentle gradient.
+private fun Modifier.raisedSurface(shape: Shape): Modifier = this
+    .shadow(elevation = 10.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
+    .clip(shape)
+    .background(Brush.verticalGradient(listOf(ElevatedBg, CardBg)))
+    .border(1.dp, Color.White.copy(alpha = .06f), shape)
 
 @Composable
 private fun VytriqApp() {
@@ -575,8 +592,9 @@ private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
 private fun Modifier.bouncy(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val reduce = LocalReduceMotion.current
     val scale by animateFloatAsState(
-        if (pressed && enabled) .95f else 1f,
+        if (pressed && enabled && !reduce) .95f else 1f,
         spring(dampingRatio = .55f, stiffness = Spring.StiffnessMedium),
         label = "bounce"
     )
@@ -588,6 +606,7 @@ private fun Modifier.bouncy(enabled: Boolean = true, onClick: () -> Unit): Modif
 // Staggered entrance: each block fades and rises in shortly after the previous one.
 @Composable
 private fun Reveal(index: Int, content: @Composable () -> Unit) {
+    if (LocalReduceMotion.current) { content(); return }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(70L * index); shown = true }
     AnimatedVisibility(
@@ -1451,16 +1470,16 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Strength", "Build muscle and get stronger", Icons.Filled.FitnessCenter, Modifier.weight(1f)) { onFilter("Strength"); scope.launch { listState.animateScrollToItem(9) } }
-                    ExploreTile("Bodyweight", "Train anywhere", Icons.Filled.Accessibility, Modifier.weight(1f)) { onFilter("Body"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Strength", "Build muscle and get stronger", Icons.Filled.FitnessCenter, Modifier.weight(1f), photo = R.drawable.train_strength) { onFilter("Strength"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Bodyweight", "Train anywhere", Icons.Filled.Accessibility, Modifier.weight(1f), photo = R.drawable.train_bodyweight) { onFilter("Body"); scope.launch { listState.animateScrollToItem(9) } }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Cardio", "Boost stamina", Icons.Filled.DirectionsRun, Modifier.weight(1f)) { onFilter("Cardio"); scope.launch { listState.animateScrollToItem(9) } }
-                    ExploreTile("Legs", "Strong lower body", Icons.Filled.DirectionsWalk, Modifier.weight(1f)) { onFilter("Legs"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Cardio", "Boost stamina", Icons.Filled.DirectionsRun, Modifier.weight(1f), photo = R.drawable.train_cardio) { onFilter("Cardio"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Legs", "Strong lower body", Icons.Filled.DirectionsWalk, Modifier.weight(1f), photo = R.drawable.train_legs) { onFilter("Legs"); scope.launch { listState.animateScrollToItem(9) } }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Mobility", "Relax and recharge", Icons.Filled.SelfImprovement, Modifier.weight(1f)) { onFilter("Mobility"); scope.launch { listState.animateScrollToItem(9) } }
-                    ExploreTile("All sessions", "See the full library", Icons.Filled.Repeat, Modifier.weight(1f)) { onFilter("All"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("Mobility", "Relax and recharge", Icons.Filled.SelfImprovement, Modifier.weight(1f), photo = R.drawable.train_mobility) { onFilter("Mobility"); scope.launch { listState.animateScrollToItem(9) } }
+                    ExploreTile("All sessions", "See the full library", Icons.Filled.Repeat, Modifier.weight(1f), photo = R.drawable.train_fullbody) { onFilter("All"); scope.launch { listState.animateScrollToItem(9) } }
                 }
             }
         }
@@ -1471,6 +1490,7 @@ private fun TrainScreen(age: String, goal: String, experience: String, days: Str
                 title = "Full-body foundations",
                 detail = "A gentle start to build strength with your own bodyweight.",
                 meta = "20 min • Beginner",
+                photo = R.drawable.train_fullbody,
                 onOpen = { onOpen(workoutLibrary.first()) }
             )
         }
@@ -2054,7 +2074,7 @@ private fun FuelScreen(age: String, breakfastTime: String, onBreakfast: (String)
                 fuelCategories.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { label ->
-                            ExploreTile(label, "${recipesForCategory(label).size} dishes", fuelCategoryIcon(label), Modifier.weight(1f)) { category = label; mode = 4 }
+                            ExploreTile(label, "${recipesForCategory(label).size} dishes", fuelCategoryIcon(label), Modifier.weight(1f), photo = fuelCategoryPhoto(label)) { category = label; mode = 4 }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -2065,6 +2085,21 @@ private fun FuelScreen(age: String, breakfastTime: String, onBreakfast: (String)
             Text("Balanced meal ideas, not a calorie target or weight-loss plan. Recipes are rule-based examples, not AI-generated. Check every label for allergens.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
+}
+
+private fun fuelCategoryPhoto(label: String): Int = when (label) {
+    "South Indian" -> R.drawable.fuel_south_indian
+    "North Indian" -> R.drawable.fuel_north_indian
+    "Continental" -> R.drawable.fuel_continental
+    "Mediterranean" -> R.drawable.fuel_mediterranean
+    "Asian" -> R.drawable.fuel_asian
+    "Vegetarian" -> R.drawable.fuel_vegetarian
+    "Vegan" -> R.drawable.fuel_vegan
+    "Eggetarian" -> R.drawable.fuel_eggetarian
+    "Non-vegetarian" -> R.drawable.fuel_non_vegetarian
+    "Balanced" -> R.drawable.fuel_balanced
+    "Quick" -> R.drawable.fuel_quick
+    else -> R.drawable.fuel_budget
 }
 
 private fun fuelCategoryIcon(label: String): ImageVector = when (label) {
@@ -2085,6 +2120,13 @@ private fun fuelCategoryIcon(label: String): ImageVector = when (label) {
 private fun FuelCategoryView(category: String, recipes: List<Recipe>, onBack: () -> Unit, onOpen: (Recipe) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
+            Image(
+                painter = painterResource(fuelCategoryPhoto(category)), contentDescription = category,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(22.dp))
+            )
+        }
+        item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Fuel", tint = TextPrimary) }
                 Column {
@@ -2102,7 +2144,7 @@ private fun FuelCategoryView(category: String, recipes: List<Recipe>, onBack: ()
 @Composable
 private fun RecipeCard(r: Recipe, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBg).bouncy(onClick = onClick).padding(16.dp),
+        Modifier.fillMaxWidth().raisedSurface(RoundedCornerShape(18.dp)).bouncy(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2258,7 +2300,7 @@ private fun FuelPlanView(
 private fun MealCard(slot: String, recipe: Recipe?, note: String, eaten: Boolean, skipped: Boolean, onOpen: () -> Unit, onEat: () -> Unit, onSkip: () -> Unit) {
     val edge by animateColorAsState(if (eaten) Success else CardBg, tween(300), label = "mealEdge")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBg)
+        Modifier.fillMaxWidth().raisedSurface(RoundedCornerShape(18.dp))
             .border(1.5.dp, edge, RoundedCornerShape(18.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -2321,10 +2363,20 @@ private fun SectionHead(title: String, subtitle: String, action: String? = null,
 
 // Square-ish tappable tile with an icon, title and one line of detail.
 @Composable
-private fun ExploreTile(title: String, detail: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+private fun ExploreTile(title: String, detail: String, icon: ImageVector, modifier: Modifier, photo: Int? = null, onClick: () -> Unit) {
+    if (photo != null) {
+        Box(modifier.height(170.dp).raisedSurface(RoundedCornerShape(22.dp)).bouncy(onClick = onClick)) {
+            Image(painter = painterResource(photo), contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, AppBg.copy(alpha = .92f)))))
+            Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
+                Text(detail, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+        }
+        return
+    }
     Column(
-        modifier.height(150.dp).clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(listOf(ElevatedBg, CardBg)))
+        modifier.height(150.dp).raisedSurface(RoundedCornerShape(20.dp))
             .bouncy(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
@@ -2339,20 +2391,26 @@ private fun ExploreTile(title: String, detail: String, icon: ImageVector, modifi
     }
 }
 
-// Featured plan card (Train).
 @Composable
-private fun ProgrammeCard(title: String, detail: String, meta: String, onOpen: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardBg).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(Icons.Filled.DirectionsRun, 52.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(detail, color = TextMuted, fontSize = 13.sp)
-            Spacer(Modifier.height(4.dp))
-            Text(meta, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private fun ProgrammeCard(title: String, detail: String, meta: String, photo: Int? = null, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxWidth().raisedSurface(RoundedCornerShape(20.dp))) {
+        if (photo != null) {
+            Image(painter = painterResource(photo), contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(150.dp))
         }
-        Button(onClick = onOpen, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
-            Text("Start", fontWeight = FontWeight.Bold)
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (photo == null) {
+                IconTile(Icons.Filled.DirectionsRun, 52.dp)
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(detail, color = TextMuted, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(meta, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(onClick = onOpen, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) {
+                Text("Start", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
