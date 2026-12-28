@@ -62,6 +62,14 @@ data class WeekPlan(val days: List<PlannedDay>, val summary: String, val progres
 
 private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
+// Multi-joint exercises are placed first in each session, then single-joint and core work
+// (ACSM 2009 sequencing guidance: large before small, multi-joint before single-joint).
+private val compoundNames = setOf(
+    "Push-ups", "Dumbbell bench press", "Table inverted rows", "Dumbbell rows", "Pike push-ups",
+    "Dumbbell shoulder press", "Chair dips", "Bodyweight squats", "Goblet squats", "Reverse lunges",
+    "Step-ups", "Dumbbell Romanian deadlifts", "Jump squats", "Burpees"
+)
+
 private val exerciseLibrary = listOf(
     Exercise("Push-ups", "Chest", "Upper body", "Hands under the shoulders, body in one straight line. Lower your chest toward the floor, then press back up.", "Incline push-ups with hands on a table", "none", true),
     Exercise("Dumbbell bench press", "Chest", "Upper body", "Lie on a bench and press the dumbbells up over your chest. Lower them slowly.", "Push-ups", "dumbbells", true),
@@ -99,6 +107,10 @@ private fun minutesFor(sets: Int, restSec: Int): Double = sets * (40 + restSec) 
 
 // Builds a 7-day plan from the saved answers. Deterministic: the same answers give the same plan.
 fun buildWeekPlan(a: Map<String, String>): WeekPlan {
+    val age = a["q1"]?.toIntOrNull() ?: 18
+    // Under 18 (16–17): youth template from NSCA 2009 / AAP 2020: 1–3 sets, 6–15 controlled reps,
+    // 1–3 min rest, 2–3 nonconsecutive sessions, no 1RM tests or failure targets.
+    val isMinor = age < 18
     val level = a["q3"].orEmpty().ifBlank { "Beginner" }
     val goal = a["q4"].orEmpty().ifBlank { "Improve overall fitness" }
     val areas = a["q5"].orEmpty().split("|").filter { it.isNotBlank() }.ifEmpty { listOf("Full body") }
@@ -106,7 +118,7 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
     val minutes = a["q8"].orEmpty().filter { it.isDigit() }.toIntOrNull() ?: 30
     val equipment = a["q11"].orEmpty().split("|").filter { it.isNotBlank() }
     val hasDumbbells = "Dumbbells" in equipment || "Full gym equipment" in equipment
-    val hasBands = "Resistance bands" in equipment || hasDumbbells
+    val hasBands = "Resistance bands" in equipment
     val hasGym = "Full gym equipment" in equipment
     val style = a["q14"].orEmpty()
     val limited = a["q12"] == "Yes"
@@ -125,22 +137,34 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
         }
     }
 
-    val sets = when (level) { "Advanced" -> 4; "Intermediate" -> 3; else -> 2 }
-    val reps = when (goal) {
-        "Build strength" -> "5–8"
-        "Improve endurance" -> "12–15"
-        "Improve sports performance" -> "6–10"
-        "Improve flexibility" -> "10 slow reps"
+    // Sets, reps and rest follow the ACSM 2009 resistance-training position stand:
+    // novices 1–3 sets at 8–12 reps; intermediate and advanced trainees use a wider range
+    // with more sets. Endurance work uses lighter loads and short rests (<90 s).
+    val sets = if (isMinor) 2 else when (level) { "Advanced" -> 4; "Intermediate" -> 3; else -> 2 }
+    val reps = if (isMinor && goal != "Improve flexibility") "10–15 controlled" else when (goal) {
+        "Build strength" -> if (level == "Beginner") "8–10" else "4–6"
+        "Improve endurance" -> "15–20"
+        "Improve sports performance" -> if (level == "Beginner") "8–10" else "5–8"
+        "Improve flexibility" -> "10–12 controlled"
         else -> "8–12"
     }
-    val rest = when (goal) {
-        "Build strength" -> 120
-        "Improve sports performance" -> 75
-        "Improve endurance" -> 45
-        "Improve flexibility" -> 30
-        else -> 60
+    // Rest: 1–2 min for novices; 2–3 min for heavy multi-joint work (ACSM 2009); under 90 s for endurance.
+    val rest = if (isMinor && goal != "Improve flexibility") 90 else when (goal) {
+        "Build strength" -> if (level == "Beginner") 90 else 180
+        "Improve sports performance" -> if (level == "Beginner") 90 else 120
+        "Improve endurance" -> 60
+        "Improve flexibility" -> 60
+        else -> 90
     }
-    val sessionCount = when (a["q7"]) { "4 days" -> 4; "5 days" -> 5; "6 days" -> 6; else -> 3 }
+    // Frequency: ACSM 2009 suggests 2–3 days a week for novices, 3–4 for intermediate, 4–5 for advanced.
+    val requestedSessions = when (a["q7"]) { "4 days" -> 4; "5 days" -> 5; "6 days" -> 6; else -> 3 }
+    val maxSessions = if (isMinor) 3 else when (level) { "Advanced" -> 5; "Intermediate" -> 4; else -> 3 }
+    val sessionCount = minOf(requestedSessions, maxSessions)
+    val capNote = if (sessionCount < requestedSessions && isMinor)
+        "You asked for $requestedSessions strength sessions a week. For ages 16–17, youth guidance (NSCA 2009; AAP 2020) suggests 2–3 nonconsecutive sessions, so this plan uses $sessionCount. Use the extra days for walking, play or sport."
+    else if (sessionCount < requestedSessions)
+        "You asked for $requestedSessions strength sessions a week. For $level training, ACSM 2009 suggests up to $maxSessions, so this plan uses $sessionCount. Use the extra days for walking or easy movement."
+    else ""
     val pattern = when (sessionCount) {
         4 -> listOf("Upper body", "Lower body", "Upper body", "Lower body")
         5 -> listOf("Upper body", "Lower body", "Core and conditioning", "Upper body", "Lower body")
@@ -177,6 +201,8 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
             remaining -= cost
             if (remaining <= 0.0) break
         }
+        // Compound (multi-joint) exercises first, then single-joint and core.
+        picked.sortBy { if (it.exercise.name in compoundNames) 0 else 1 }
         val finisherPool = when {
             style.startsWith("Cardio") -> "Cardio"
             style == "HIIT" -> "HIIT"
@@ -187,6 +213,12 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
                 picked.add(PlannedExercise(it, 1, "3 min", 30, false))
             }
         }
+        // Flexibility goal: timed stretch holds. ACSM 2011: hold 10–30 s, repeat 2–4 times, 2–3 days a week.
+        if (goal == "Improve flexibility") {
+            exerciseLibrary.firstOrNull { it.name == "Standing hamstring stretch" }?.let {
+                picked.add(PlannedExercise(it, 2, "30-second hold", 15, false))
+            }
+        }
         val total = picked.sumOf { minutesFor(it.sets, it.restSec) }
         val warmUp = listOf(
             "5 min easy marching or stepping on the spot",
@@ -195,31 +227,48 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
         )
         val cooldown = listOf(
             "5 min easy walk",
-            "Gentle stretches for the muscles you trained, 20–30 seconds each"
+            "Gentle stretches for the muscles you trained: hold 10–30 seconds, repeat 2–4 times (ACSM 2011)"
         )
         return PlannedDay(weekday, true, title, (total + 10.0).toInt(), warmUp, picked, cooldown, "")
     }
 
+    // Aerobic component: every recovery day is a 30-minute brisk walk (or moderate cycling/swimming).
+    val walkMinutes = 30
     fun restDay(weekday: String) = PlannedDay(
-        weekday, false, "Recovery", 0, emptyList(), emptyList(), emptyList(),
-        "Recovery day. Take a 10-minute walk, then 2–3 rounds of cat-cow and a standing hamstring stretch. Rest is part of the plan."
+        weekday, false, "Recovery", walkMinutes, emptyList(), emptyList(), emptyList(),
+        "Recovery day: a $walkMinutes-minute brisk walk at a pace where you can talk but not sing (moderate aerobic activity). Then 2–3 rounds of cat-cow and a 30-second standing hamstring stretch."
     )
 
     val days = weekdays.mapIndexed { i, wd ->
         val slot = slots.indexOf(i)
         if (slot >= 0) workoutDay(pattern[slot], wd) else restDay(wd)
     }
+    val aerobicMinutes = days.count { !it.isWorkout } * walkMinutes
+    val strengthDays = days.count { it.isWorkout }
 
+    // Double progression within the rep range. The 2–10% load step is from ACSM 2009.
     val progression = when {
+        isMinor ->
+            "Only increase the load when every set is completed with clean technique and two or more reps to spare. Use small steps of about 5–10%. Do not test a maximum, and do not train to failure."
         a["q15"]?.startsWith("Introduce") == true ->
             "Every 3 weeks, swap one exercise in each session for a new one from the same area."
         a["q15"]?.startsWith("Adapt") == true ->
             "After each session, note what felt too hard or too easy. Rebuild the plan from your answers to adjust sets and reps."
         else ->
-            "Weeks 1–2: learn the movements at this level. Weeks 3–4: add one set to exercises that felt easy. Then repeat the cycle."
+            "Work within the rep range shown. When every set reaches the top of the range with good form, increase the load by about 2–10% (ACSM 2009), then start again at the bottom of the range. If you cannot add load yet, add one rep per session."
     }
 
     val notes = buildList {
+        if (capNote.isNotEmpty()) add(capNote)
+        if (isMinor) {
+            add("You are under 18. Ask a parent or guardian to help plan your training, and have a qualified adult supervise your first sessions and any gym machine or band anchor. No one-rep-max tests or maximal lifts are included.")
+            add("Youth target (WHO 2020, ages 5–17): an average of at least 60 minutes a day of moderate-to-vigorous activity, with muscle- and bone-strengthening on at least 3 days a week. Walking and play count toward it.")
+            add("This plan schedules $aerobicMinutes minutes of walking a week. The youth target is 420 minutes a week, so " +
+                if (aerobicMinutes >= 420) "the walks alone meet it." else "add active play, sport or active travel on the other days to reach it.")
+        }
+        if (!isMinor) add("WHO 2020 weekly target: 150–300 minutes of moderate aerobic activity, plus muscle-strengthening on 2 or more days. This plan schedules $aerobicMinutes minutes of brisk walking and $strengthDays strength sessions a week. " +
+            if (aerobicMinutes >= 150) "The aerobic total meets the 150-minute minimum." else "That is below 150 minutes, so add walks on your workout days or extend the walks to reach it.")
+        add("Based on: ACSM position stand on resistance training (2009), ACSM guidance on flexibility (2011), and WHO 2020 physical activity guidelines.")
         add("Stop if you feel sharp pain, dizziness or chest tightness.")
         if (limited) add("Lower-impact exercises were chosen because you told us about an injury or limitation.")
         if (a["q13"].orEmpty().isNotBlank()) add("Exercises that match your note were left out.")

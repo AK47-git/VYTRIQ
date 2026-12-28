@@ -264,6 +264,7 @@ fun buildMealPlan(a: Map<String, String>): MealPlan {
 
     val cuisineLabel = if (cuisines.isEmpty()) "All cuisines" else cuisines.joinToString(", ")
     val goal = a["q4"].orEmpty()
+    val isMinor = (a["q1"]?.toIntOrNull() ?: 18) < 18
     val goalNote = when (goal) {
         "Better energy and stamina" -> "Pair rice, oats or millet with protein and vegetables at each main meal."
         "Muscle development" -> "Include a protein food at each main meal: dal, paneer, eggs, chicken, fish, tofu or chickpeas."
@@ -295,6 +296,7 @@ fun buildMealPlan(a: Map<String, String>): MealPlan {
             add("Your typed foods and details are matched only against dish names and ingredients. VYTRIQ cannot guarantee they are removed. Check each recipe yourself.")
         }
         add("These are meal ideas, not a calorie target or a weight-loss plan. Eat until you are satisfied.")
+        if (isMinor) add("You are under 18: these ideas do not set calorie or weight-loss targets. Growing bodies need enough food, so do not skip meals. Involve a parent or guardian in food choices, and see a doctor or dietitian if you have concerns about eating, weight or your health.")
         add("Not medical advice. For allergies or a medical condition, speak to a qualified professional.")
     }
 
