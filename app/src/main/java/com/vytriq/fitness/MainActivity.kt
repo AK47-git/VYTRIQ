@@ -298,7 +298,7 @@ private fun VytriqApp() {
     if (stage == 1) {
         ProfileScreen(name, { name = it }, age, { age = it }, country, { country = it }, region, { region = it },
             googleEmail = googleEmail, signingIn = signingIn, signInError = signInError, onGoogleSignIn = { signInWithGoogle() }) {
-            if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 13..100 } == true) && country.isNotBlank()) {
+            if (name.isNotBlank() && (age.toIntOrNull()?.let { it in 16..100 } == true) && country.isNotBlank()) {
                 // Profile done: go straight into the app and start the in-app tour.
                 stage = 3; tourStep = 0; tab = 0; prefs.edit().putBoolean("tour_done", false).apply(); persist()
             }
@@ -995,7 +995,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, age: String, o
             Reveal(7) {
                 Button(
                     onClick = onContinue,
-                    enabled = name.isNotBlank() && (age.toIntOrNull() ?: 0) in 13..100 && country.isNotBlank(),
+                    enabled = name.isNotBlank() && (age.toIntOrNull() ?: 0) in 16..100 && country.isNotBlank(),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
@@ -1404,7 +1404,7 @@ private fun CustomWorkoutBuilder(customWorkouts: List<String>, onAdd: (String) -
 @Composable
 private fun TrainScreen(age: String, goal: String, experience: String, days: String, equipment: String, onGoal: (String) -> Unit, onExperience: (String) -> Unit, onDays: (String) -> Unit, onEquipment: (String) -> Unit, planReady: Boolean, onCreate: () -> Unit, active: String, seconds: Int, running: Boolean, filter: String, onFilter: (String) -> Unit, onPause: () -> Unit, onFinish: () -> Unit, onOpen: (Workout) -> Unit, workoutTime: String, onWorkoutTime: (String) -> Unit, customWorkouts: List<String>, onAddCustom: (String) -> Unit, onRemoveCustom: (String) -> Unit, onStartSession: (String) -> Unit) {
     val sessions = workoutLibrary
-        .filter { (age.toIntOrNull() ?: 18) >= 13 || it.level != "Intermediate" }
+        .filter { (age.toIntOrNull() ?: 18) >= 16 || it.level != "Intermediate" }
         .filter { filter == "All" || it.category == filter }
     val listState = rememberLazyListState()
     // Workout flow. Drafts are stored under "wq_", the saved plan's answers under "wp_".
@@ -1636,7 +1636,7 @@ private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefi
     val query = answers[q.id + "_search"].orEmpty()
     val matches = q.options.filter { query.isBlank() || it.contains(query, ignoreCase = true) }.take(6)
     val canNext = when (q.kind) {
-        QKind.Number -> current.toIntOrNull()?.let { it in 13..100 } == true
+        QKind.Number -> current.toIntOrNull()?.let { it in 16..100 } == true
         QKind.Multi -> picks.isNotEmpty()
         QKind.Text -> true
         QKind.Choice -> current.isNotBlank()
