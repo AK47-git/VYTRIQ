@@ -114,7 +114,7 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
     val minutes = a["q8"].orEmpty().filter { it.isDigit() }.toIntOrNull() ?: 30
     val equipment = a["q11"].orEmpty().split("|").filter { it.isNotBlank() }
     val hasDumbbells = "Dumbbells" in equipment || "Full gym equipment" in equipment
-    val hasBands = "Resistance bands" in equipment || hasDumbbells
+    val hasBands = "Resistance bands" in equipment
     val hasGym = "Full gym equipment" in equipment
     val style = a["q14"].orEmpty()
     val limited = a["q12"] == "Yes"
