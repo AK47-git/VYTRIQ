@@ -149,7 +149,7 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
         else -> "8–12"
     }
     // Rest: 1–2 min for novices; 2–3 min for heavy multi-joint work (ACSM 2009); under 90 s for endurance.
-    val rest = if (isMinor && goal != "Improve flexibility" && goal != "Improve endurance") 90 else when (goal) {
+    val rest = if (isMinor && goal != "Improve flexibility") 90 else when (goal) {
         "Build strength" -> if (level == "Beginner") 90 else 180
         "Improve sports performance" -> if (level == "Beginner") 90 else 120
         "Improve endurance" -> 60
@@ -160,7 +160,9 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
     val requestedSessions = when (a["q7"]) { "4 days" -> 4; "5 days" -> 5; "6 days" -> 6; else -> 3 }
     val maxSessions = if (isMinor) 3 else when (level) { "Advanced" -> 5; "Intermediate" -> 4; else -> 3 }
     val sessionCount = minOf(requestedSessions, maxSessions)
-    val capNote = if (sessionCount < requestedSessions)
+    val capNote = if (sessionCount < requestedSessions && isMinor)
+        "You asked for $requestedSessions strength sessions a week. For ages 16–17, youth guidance (NSCA 2009; AAP 2020) suggests 2–3 nonconsecutive sessions, so this plan uses $sessionCount. Use the extra days for walking, play or sport."
+    else if (sessionCount < requestedSessions)
         "You asked for $requestedSessions strength sessions a week. For $level training, ACSM 2009 suggests up to $maxSessions, so this plan uses $sessionCount. Use the extra days for walking or easy movement."
     else ""
     val pattern = when (sessionCount) {
@@ -261,6 +263,8 @@ fun buildWeekPlan(a: Map<String, String>): WeekPlan {
         if (isMinor) {
             add("You are under 18. Ask a parent or guardian to help plan your training, and have a qualified adult supervise your first sessions and any gym machine or band anchor. No one-rep-max tests or maximal lifts are included.")
             add("Youth target (WHO 2020, ages 5–17): an average of at least 60 minutes a day of moderate-to-vigorous activity, with muscle- and bone-strengthening on at least 3 days a week. Walking and play count toward it.")
+            add("This plan schedules $aerobicMinutes minutes of walking a week. The youth target is 420 minutes a week, so " +
+                if (aerobicMinutes >= 420) "the walks alone meet it." else "add active play, sport or active travel on the other days to reach it.")
         }
         if (!isMinor) add("WHO 2020 weekly target: 150–300 minutes of moderate aerobic activity, plus muscle-strengthening on 2 or more days. This plan schedules $aerobicMinutes minutes of brisk walking and $strengthDays strength sessions a week. " +
             if (aerobicMinutes >= 150) "The aerobic total meets the 150-minute minimum." else "That is below 150 minutes, so add walks on your workout days or extend the walks to reach it.")
