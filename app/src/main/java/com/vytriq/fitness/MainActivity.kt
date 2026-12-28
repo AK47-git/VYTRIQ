@@ -61,6 +61,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1907,6 +1908,37 @@ private fun DayChip(label: String, workout: Boolean, selected: Boolean, modifier
     }
 }
 
+// Instructor demo: cross-fades between the start pose (ex_<name>_a) and the end pose (ex_<name>_b).
+// Images are looked up by name at runtime, so exercises without images show nothing and the app still builds.
+// With reduced motion on, only the start pose is shown.
+@Composable
+private fun InstructorDemo(exerciseName: String) {
+    val ctx = LocalContext.current
+    val slug = exerciseName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    val startId = remember(slug) { ctx.resources.getIdentifier("ex_${slug}_a", "drawable", ctx.packageName) }
+    val endId = remember(slug) { ctx.resources.getIdentifier("ex_${slug}_b", "drawable", ctx.packageName) }
+    val reduce = LocalReduceMotion.current
+    val loop = rememberInfiniteTransition(label = "demoLoop")
+    val phase by loop.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(keyframes<Float> { durationMillis = 2400; 0f at 0; 0f at 600; 1f at 1300; 1f at 1800; 0f at 2400 }, RepeatMode.Restart),
+        label = "demoPhase"
+    )
+    if (startId == 0) return
+    Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(AppBg)) {
+        Image(
+            painter = painterResource(startId), contentDescription = "Instructor demonstrating $exerciseName",
+            contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
+        )
+        if (endId != 0 && !reduce) {
+            Image(
+                painter = painterResource(endId), contentDescription = null,
+                contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(), alpha = phase
+            )
+        }
+    }
+}
+
 @Composable
 private fun ExerciseCard(pe: PlannedExercise, done: Boolean, onToggle: () -> Unit) {
     val edge by animateColorAsState(if (done) Success else CardBg, tween(300), label = "exerciseEdge")
@@ -1918,6 +1950,7 @@ private fun ExerciseCard(pe: PlannedExercise, done: Boolean, onToggle: () -> Uni
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        InstructorDemo(pe.exercise.name)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(pe.exercise.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
