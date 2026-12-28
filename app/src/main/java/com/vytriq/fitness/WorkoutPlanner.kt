@@ -3,7 +3,7 @@ package com.vytriq.fitness
 // Workout questionnaire (15 questions) and the rule-based weekly planner.
 // Plans are built on the device from the user's answers. They are not AI output.
 
-enum class QKind { Choice, Multi, Number, Text }
+enum class QKind { Choice, Multi, Number, Text, Search }
 
 data class WorkoutQuestion(
     val id: String,
@@ -11,7 +11,10 @@ data class WorkoutQuestion(
     val kind: QKind,
     val options: List<String> = emptyList(),
     val optional: Boolean = false,
-    val hint: String = ""
+    val hint: String = "",
+    val detailKey: String = "",            // answer key for an extra text field
+    val detailTriggers: Set<String> = emptySet(), // choices that reveal the detail field
+    val exclusive: String = ""             // multi-choice option that clears the others
 )
 
 val workoutQuestions: List<WorkoutQuestion> = listOf(
@@ -26,7 +29,7 @@ val workoutQuestions: List<WorkoutQuestion> = listOf(
     WorkoutQuestion("q9", "When do you prefer to work out?", QKind.Choice, listOf("Morning", "Afternoon", "Evening", "Night")),
     WorkoutQuestion("q10", "Where do you prefer to exercise?", QKind.Choice, listOf("Home", "Gym", "Outdoors", "Combination")),
     WorkoutQuestion("q11", "What equipment do you have access to?", QKind.Multi, listOf("No equipment", "Dumbbells", "Resistance bands", "Full gym equipment", "Other"), hint = "Select all that apply."),
-    WorkoutQuestion("q12", "Do you have any injuries, physical limitations or medical restrictions?", QKind.Choice, listOf("Yes", "No", "Prefer not to say"), hint = "If yes, add details below. Lower-impact exercises will be chosen."),
+    WorkoutQuestion("q12", "Do you have any injuries, physical limitations or medical restrictions?", QKind.Choice, listOf("Yes", "No", "Prefer not to say"), hint = "If yes, add details below. Lower-impact exercises will be chosen.", detailKey = "q12_detail", detailTriggers = setOf("Yes")),
     WorkoutQuestion("q13", "Are there any exercises you cannot comfortably perform?", QKind.Text, optional = true, hint = "Optional. For example: overhead presses."),
     WorkoutQuestion("q14", "What type of training do you enjoy?", QKind.Choice, listOf("Strength training", "Bodyweight training", "Cardio", "HIIT", "Mixed training", "Let AI decide"), hint = "\"Let AI decide\" uses VYTRIQ's rules on your answers. It is not a live AI model yet."),
     WorkoutQuestion("q15", "How would you like your routine to evolve?", QKind.Choice, listOf("Keep a consistent structure with gradual progression.", "Introduce new exercises periodically.", "Adapt based on my feedback and completed workouts."))

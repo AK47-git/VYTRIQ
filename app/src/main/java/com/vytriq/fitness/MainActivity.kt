@@ -175,9 +175,6 @@ private fun VytriqApp() {
     var experience by rememberSaveable { mutableStateOf("New to exercise") }
     var days by rememberSaveable { mutableStateOf("3 days") }
     var equipment by rememberSaveable { mutableStateOf("No equipment") }
-    var dietary by rememberSaveable { mutableStateOf(prefs.getString("dietary", "No preference") ?: "No preference") }
-    var allergies by rememberSaveable { mutableStateOf(prefs.getString("allergies", "") ?: "") }
-    var customDiet by rememberSaveable { mutableStateOf(false) }
     var planReady by rememberSaveable { mutableStateOf(false) }
     var activeWorkout by rememberSaveable { mutableStateOf("") }
     // Transient UI state (not persisted): Overview filter and the workout shown on the detail screen.
@@ -187,10 +184,8 @@ private fun VytriqApp() {
     var running by rememberSaveable { mutableStateOf(false) }
     var water by rememberSaveable { mutableIntStateOf(prefs.getInt("water", 0)) }
     var movement by rememberSaveable { mutableIntStateOf(prefs.getInt("movement", 0)) }
-    val meals = remember { mutableStateListOf<String>().apply {
-        val old = prefs.getString("meals", "") ?: ""
-        if (old.isNotBlank()) addAll(old.split("\n").filter { it.isNotBlank() })
-    } }
+    // Completed Fuel meals (count of saved history entries). Updated by the Fuel tab.
+    var fuelMealCount by rememberSaveable { mutableIntStateOf(prefs.getStringSet("fhist", emptySet())?.size ?: 0) }
     // Minutes of movement per day for the current week (Mon..Sun). Resets when a new week starts.
     val weekly = remember {
         mutableStateListOf<Int>().apply {
@@ -223,10 +218,8 @@ private fun VytriqApp() {
     fun persist() {
         prefs.edit().putInt("stage", stage).putString("name", name).putString("age", age)
             .putString("country", country).putString("region", region)
-            .putString("dietary", dietary).putString("allergies", allergies)
             .putInt("water", water).putInt("movement", movement)
             .putInt("week_key", weekKey()).putString("week_data", weekly.joinToString(","))
-            .putString("meals", meals.joinToString("\n"))
             .putString("workout_time", workoutTime).putString("breakfast_time", breakfastTime)
             .putString("lunch_time", lunchTime).putString("dinner_time", dinnerTime)
             .putString("custom_workouts", customWorkouts.joinToString("|"))
@@ -352,13 +345,14 @@ private fun VytriqApp() {
                         onRemoveCustom = { customWorkouts.remove(it); persist() },
                         onStartSession = { startSession(it) }
                     )
-                    2 -> FuelScreen(country, { country = it }, region, { region = it }, dietary, { dietary = it },
-                        allergies, { allergies = it }, customDiet, { customDiet = it; persist() }, meals,
-                        onAdd = { meals.add(0, it); persist() }, onRemove = { meals.remove(it); persist() },
+                    2 -> FuelScreen(
+                        age = age,
                         breakfastTime = breakfastTime, onBreakfast = { breakfastTime = it; persist() },
                         lunchTime = lunchTime, onLunch = { lunchTime = it; persist() },
-                        dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() })
-                    3 -> ProgressScreen(water, movement, meals.size, weekly)
+                        dinnerTime = dinnerTime, onDinner = { dinnerTime = it; persist() },
+                        mealCount = fuelMealCount, onMealCount = { fuelMealCount = it }
+                    )
+                    3 -> ProgressScreen(water, movement, fuelMealCount, weekly)
                     else -> ProfileSummary(name, age, country, region, googleEmail = googleEmail, onSignOut = { googleEmail = ""; persist() }, onRestart = { stage = 0; persist() }, onReplayTour = { replayTour() })
                 }
                 }
@@ -1566,10 +1560,11 @@ private fun saveWorkoutMap(prefs: android.content.SharedPreferences, prefix: Str
 }
 
 // One question at a time. Choices advance on tap; the rest use Next. Back returns to the previous question.
+// Used by the workout and meal questionnaires.
 @Composable
-private fun WorkoutQuestionnaire(answers: Map<String, String>, prefill: String, onAnswer: (String, String) -> Unit, onExit: () -> Unit, onDone: () -> Unit) {
+private fun WorkoutQuestionnaire(answers: Map<String, String>, prefill: String, questions: List<WorkoutQuestion> = workoutQuestions, finalLabel: String = "Build my routine", onAnswer: (String, String) -> Unit, onExit: () -> Unit, onDone: () -> Unit) {
     var index by remember { mutableIntStateOf(0) }
-    val total = workoutQuestions.size
+    val total = questions.size
     val progress by animateFloatAsState((index + 1f) / total, tween(400), label = "wqProgress")
     val next: () -> Unit = { if (index < total - 1) index++ else onDone() }
     BackHandler { if (index > 0) index-- else onExit() }
@@ -1600,22 +1595,31 @@ private fun WorkoutQuestionnaire(answers: Map<String, String>, prefill: String, 
             },
             label = "wqPage"
         ) { i ->
-            QuestionPage(workoutQuestions[i], answers, prefill, onAnswer, next, isLast = i == total - 1)
+            QuestionPage(questions[i], answers, prefill, onAnswer, next, isLast = i == total - 1, finalLabel = finalLabel)
         }
     }
 }
 
 @Composable
-private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefill: String, onAnswer: (String, String) -> Unit, next: () -> Unit, isLast: Boolean) {
+private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefill: String, onAnswer: (String, String) -> Unit, next: () -> Unit, isLast: Boolean, finalLabel: String) {
     val scope = rememberCoroutineScope()
     val current = answers[q.id].orEmpty()
     val picks = current.split("|").filter { it.isNotBlank() }.toSet()
-    val showNext = q.kind != QKind.Choice || (q.id == "q12" && current == "Yes")
+    // A detail field appears when a trigger choice is picked. Those choices do not auto-advance.
+    val expands = q.detailKey.isNotBlank() && when (q.kind) {
+        QKind.Choice -> current in q.detailTriggers
+        QKind.Multi -> picks.any { it in q.detailTriggers }
+        else -> false
+    }
+    val showNext = q.kind == QKind.Number || q.kind == QKind.Text || q.kind == QKind.Multi || q.kind == QKind.Search || expands
+    val query = answers[q.id + "_search"].orEmpty()
+    val matches = q.options.filter { query.isBlank() || it.contains(query, ignoreCase = true) }.take(6)
     val canNext = when (q.kind) {
         QKind.Number -> current.toIntOrNull()?.let { it in 13..100 } == true
         QKind.Multi -> picks.isNotEmpty()
         QKind.Text -> true
         QKind.Choice -> current.isNotBlank()
+        QKind.Search -> current.isNotBlank()
     }
     LaunchedEffect(q.id) {
         if (q.kind == QKind.Number && current.isBlank() && prefill.isNotBlank()) onAnswer(q.id, prefill)
@@ -1627,21 +1631,35 @@ private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefi
         when (q.kind) {
             QKind.Number -> FilledField(current, { onAnswer(q.id, it.filter(Char::isDigit).take(3)) }, "Your age")
             QKind.Text -> FilledField(current, { onAnswer(q.id, it) }, "Type here (optional)")
+            QKind.Search -> {
+                FilledField(query, { onAnswer(q.id + "_search", it) }, "Search")
+                matches.forEach { opt ->
+                    OptionCard(opt, selected = current == opt) {
+                        onAnswer(q.id, opt)
+                        scope.launch { delay(230); next() }
+                    }
+                }
+                if (matches.isEmpty()) Text("No match yet. Try another spelling.", color = TextMuted, fontSize = 13.sp)
+            }
             QKind.Choice -> q.options.forEach { opt ->
                 OptionCard(opt, selected = current == opt) {
                     onAnswer(q.id, opt)
-                    if (!(q.id == "q12" && opt == "Yes")) scope.launch { delay(230); next() }
+                    if (opt !in q.detailTriggers) scope.launch { delay(230); next() }
                 }
             }
             QKind.Multi -> q.options.forEach { opt ->
                 OptionCard(opt, selected = opt in picks) {
-                    val updated = if (opt in picks) picks - opt else picks + opt
+                    val updated = when {
+                        opt in picks -> picks - opt
+                        q.exclusive.isNotBlank() && opt == q.exclusive -> setOf(opt)
+                        else -> (picks - q.exclusive) + opt
+                    }
                     onAnswer(q.id, updated.joinToString("|"))
                 }
             }
         }
-        if (q.id == "q12" && current == "Yes") {
-            FilledField(answers["q12_detail"].orEmpty(), { onAnswer("q12_detail", it) }, "Describe it (optional)")
+        if (expands) {
+            FilledField(answers[q.detailKey].orEmpty(), { onAnswer(q.detailKey, it) }, "Describe it (optional)")
         }
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1652,7 +1670,7 @@ private fun QuestionPage(q: WorkoutQuestion, answers: Map<String, String>, prefi
                     onClick = next, enabled = canNext,
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
-                ) { Text(if (isLast) "Build my routine" else "Next", fontWeight = FontWeight.Bold) }
+                ) { Text(if (isLast) finalLabel else "Next", fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -1676,7 +1694,7 @@ private fun OptionCard(label: String, selected: Boolean, onClick: () -> Unit) {
 
 // Shown while the plan is built from the answers. Uses the same pulse for every build.
 @Composable
-private fun WorkoutGenerating(onReady: () -> Unit) {
+private fun WorkoutGenerating(title: String = "Building your routine", body: String = "Balancing your days, rest and recovery from your answers.", onReady: () -> Unit) {
     val inf = rememberInfiniteTransition(label = "generating")
     val pulse by inf.animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     LaunchedEffect(Unit) { delay(1800); onReady() }
@@ -1690,9 +1708,9 @@ private fun WorkoutGenerating(onReady: () -> Unit) {
             Icon(Icons.Filled.Bolt, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(44.dp))
         }
         Spacer(Modifier.height(24.dp))
-        Text("Building your routine", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("Balancing your days, rest and recovery from your answers.", color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        Text(body, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 
@@ -1897,94 +1915,370 @@ private fun ExerciseCard(pe: PlannedExercise, done: Boolean, onToggle: () -> Uni
     }
 }
 
-// ---------- Fuel ----------
+// ---------- Fuel: questionnaire, rule-based meal plan, completion ----------
 
+private fun loadFuelSet(prefs: android.content.SharedPreferences, key: String): Set<String> =
+    prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
+
+// Fuel tab. Modes: 0 hub, 1 questionnaire, 2 building, 3 plan, 4 category, 5 recipe.
+// Plans, progress and history are saved on this device. Plans are rule-based, not AI.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FuelScreen(country: String, onCountry: (String) -> Unit, region: String, onRegion: (String) -> Unit, dietary: String, onDietary: (String) -> Unit, allergies: String, onAllergies: (String) -> Unit, custom: Boolean, onCustom: (Boolean) -> Unit, meals: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit) {
-    var meal by remember { mutableStateOf("") }
-    val suggestions = listOf("Idli & sambar", "Dal & rice", "Oats & fruit", "Grilled chicken salad", "Paneer & roti", "Egg & whole-grain toast")
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    fun pick(text: String) { meal = text; scope.launch { listState.animateScrollToItem(6) } }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 0: hero. Its button scrolls to the preferences form (index 4).
+private fun FuelScreen(age: String, breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit, dinnerTime: String, onDinner: (String) -> Unit, mealCount: Int, onMealCount: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("vytriq_local", Context.MODE_PRIVATE) }
+    var mode by remember { mutableIntStateOf(0) }
+    var category by remember { mutableStateOf("") }
+    var recipe by remember { mutableStateOf<Recipe?>(null) }
+    var recipeReturn by remember { mutableIntStateOf(4) }
+    var fAnswers by remember { mutableStateOf(loadWorkoutMap(prefs, "fq_").ifEmpty { loadWorkoutMap(prefs, "fp_") }) }
+    var fPlanAnswers by remember { mutableStateOf(loadWorkoutMap(prefs, "fp_")) }
+    var fHasPlan by remember { mutableStateOf(prefs.getBoolean("fplan", false)) }
+    var fDayIndex by remember { mutableIntStateOf(0) }
+    var fDone by remember { mutableStateOf(loadFuelSet(prefs, "fdone")) }
+    var fSkip by remember { mutableStateOf(loadFuelSet(prefs, "fskip")) }
+    var fHistory by remember { mutableStateOf(loadFuelSet(prefs, "fhist")) }
+    val mealPlan = remember(fPlanAnswers) { buildMealPlan(fPlanAnswers) }
+    LaunchedEffect(fHistory.size) { onMealCount(fHistory.size) }
+    BackHandler(enabled = mode == 3 || mode == 4 || mode == 5) {
+        mode = if (mode == 5) recipeReturn else 0
+    }
+
+    fun persistFuel() {
+        prefs.edit().putStringSet("fdone", fDone).putStringSet("fskip", fSkip).putStringSet("fhist", fHistory).apply()
+    }
+    // History keeps one entry per meal per day. Undoing today's mark removes today's entry only.
+    fun removeTodayEntry(key: String) {
+        val prefix = "${todayIso()}|$key|"
+        fHistory = fHistory.filterNot { it.startsWith(prefix) }.toSet()
+    }
+    fun markEaten(key: String, name: String) {
+        if (key in fDone) {
+            fDone = fDone - key
+            removeTodayEntry(key)
+        } else {
+            fDone = fDone + key
+            fSkip = fSkip - key
+            removeTodayEntry(key)
+            fHistory = fHistory + "${todayIso()}|$key|$name"
+        }
+        persistFuel()
+    }
+    // Skipping is never a failure. It only changes the meal's status.
+    fun markSkipped(key: String) {
+        if (key in fSkip) {
+            fSkip = fSkip - key
+        } else {
+            if (key in fDone) { fDone = fDone - key; removeTodayEntry(key) }
+            fSkip = fSkip + key
+        }
+        persistFuel()
+    }
+    fun openPlan() {
+        fDayIndex = mealPlan.days.indices.firstOrNull { d -> mealPlan.days[d].meals.indices.any { i -> "$d:$i" !in fDone && "$d:$i" !in fSkip } } ?: 0
+        mode = 3
+    }
+
+    if (mode == 1) {
+        WorkoutQuestionnaire(
+            answers = fAnswers, prefill = age, questions = mealQuestions, finalLabel = "Build my meal plan",
+            onAnswer = { k, v -> fAnswers = fAnswers + (k to v); saveWorkoutMap(prefs, "fq_", fAnswers) },
+            onExit = { mode = if (fHasPlan) 3 else 0 },
+            onDone = { mode = 2 }
+        )
+        return
+    }
+    if (mode == 2) {
+        WorkoutGenerating(title = "Building your meal plan", body = "Balancing meals, recipes and your preferences. Rule-based, not AI.") {
+            fPlanAnswers = fAnswers
+            saveWorkoutMap(prefs, "fp_", fAnswers)
+            fDone = emptySet()
+            fSkip = emptySet()
+            fHasPlan = true
+            prefs.edit().putBoolean("fplan", true).apply()
+            persistFuel()
+            fDayIndex = 0
+            mode = 3
+        }
+        return
+    }
+    if (mode == 3) {
+        FuelPlanView(
+            plan = mealPlan, dayIndex = fDayIndex, onDay = { fDayIndex = it },
+            done = fDone, skipped = fSkip,
+            onEatMeal = { key, name -> markEaten(key, name) },
+            onSkipMeal = { key -> markSkipped(key) },
+            onOpen = { recipe = it; recipeReturn = 3; mode = 5 },
+            onReplace = { mode = 1 },
+            onBack = { mode = 0 },
+            breakfastTime = breakfastTime, onBreakfast = onBreakfast,
+            lunchTime = lunchTime, onLunch = onLunch,
+            dinnerTime = dinnerTime, onDinner = onDinner
+        )
+        return
+    }
+    if (mode == 4) {
+        FuelCategoryView(category = category, recipes = recipesForCategory(category), onBack = { mode = 0 }, onOpen = { recipe = it; recipeReturn = 4; mode = 5 })
+        return
+    }
+    val openRecipe = recipe
+    if (mode == 5 && openRecipe != null) {
+        RecipeDetailView(openRecipe, onBack = { mode = recipeReturn })
+        return
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             ExploreHero(
-                kicker = "FUEL", title = "Food that feels", accent = "familiar.",
-                body = "Balanced ideas shaped around your culture and preferences, not calorie counting.",
-                cta = "Personalise food ideas",
-                onCta = { scope.launch { listState.animateScrollToItem(3) } }
+                kicker = "FUEL", title = "Balanced food,", accent = "made personal.",
+                body = "Answer 11 quick questions to get a 7-day meal plan with recipes, a grocery list and regional options.",
+                cta = "Build Your Personalised Meal Plan",
+                onCta = { mode = 1 }
             )
         }
-        // 1-2: meal tiles. Each one puts an idea into the journal (index 6).
-        item { SectionHead("Explore meals", "Pick a meal to start your journal.") }
+        if (fHasPlan) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("YOUR SAVED PLAN", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                        Text(mealPlan.summary, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp)
+                        Text("Meals logged: ${fHistory.size}", color = TextMuted, fontSize = 13.sp)
+                        Button(onClick = { openPlan() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("View my plan", fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+        item { SectionHead("Explore Meal Plans", "Browse dishes by cuisine, diet and time.") }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Breakfast", "Idli & sambar", Icons.Filled.Spa, Modifier.weight(1f)) { pick("Idli & sambar") }
-                    ExploreTile("Lunch", "Dal & rice", Icons.Filled.Restaurant, Modifier.weight(1f)) { pick("Dal & rice") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ExploreTile("Dinner", "Paneer & roti", Icons.Filled.LocalFireDepartment, Modifier.weight(1f)) { pick("Paneer & roti") }
-                    ExploreTile("Snacks", "Oats & fruit", Icons.Filled.Star, Modifier.weight(1f)) { pick("Oats & fruit") }
-                }
-            }
-        }
-        // 3: preferences form (index 4).
-        item { SectionHead("Your food preferences", "Used to suggest meals that fit you.") }
-        item {
-            Reveal(1) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SectionLabel("YOUR KITCHEN")
-                    FilledField(country, onCountry, "Country")
-                    FilledField(region, onRegion, "State / region / cuisine")
-                    SectionLabel("FOOD PREFERENCE")
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("No preference", "Vegetarian", "Vegan", "Eggetarian", "Non-vegetarian").forEach { option ->
-                            SelectChip(option, selected = dietary == option) { onDietary(option) }
+                fuelCategories.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { label ->
+                            ExploreTile(label, "${recipesForCategory(label).size} dishes", fuelCategoryIcon(label), Modifier.weight(1f)) { category = label; mode = 4 }
                         }
-                    }
-                    FilledField(allergies, onAllergies, "Allergies or foods to avoid")
-                    Button(onClick = { onCustom(true) }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary)) { Text("Save my food preferences", fontWeight = FontWeight.Bold) }
-                    // Expands and collapses smoothly once preferences are saved.
-                    AnimatedVisibility(visible = custom, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
-                            Text("LOCAL FOOD INSPIRATION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
-                            Spacer(Modifier.height(6.dp))
-                            Text(localFoodIdeas(country, region), color = TextPrimary, fontSize = 14.sp, lineHeight = 21.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Ideas are examples, not a prescribed meal plan. Check ingredient labels and avoid anything you are allergic to.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
-                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
-        item { Reveal(2) { MealTimesCard(breakfastTime, onBreakfast, lunchTime, onLunch, dinnerTime, onDinner) } }
-        item { SectionLabel("MEAL JOURNAL") }   // index 6
         item {
-            Reveal(3) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.forEach { s -> SelectChip(s, selected = meal == s) { meal = s } }
-                    }
-                    FilledField(meal, { meal = it }, "What did you enjoy eating?")
-                    Button(
-                        onClick = { if (meal.isNotBlank()) { onAdd(meal.trim()); meal = "" } },
-                        enabled = meal.isNotBlank(),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
-                    ) { Text("Add to food journal", fontWeight = FontWeight.Bold) }
+            Text("Balanced meal ideas, not a calorie target or weight-loss plan. Recipes are rule-based examples, not AI-generated. Check every label for allergens.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+private fun fuelCategoryIcon(label: String): ImageVector = when (label) {
+    "South Indian" -> Icons.Filled.Restaurant
+    "North Indian" -> Icons.Filled.LocalFireDepartment
+    "Continental" -> Icons.Filled.Star
+    "Mediterranean" -> Icons.Filled.Spa
+    "Asian" -> Icons.Filled.Repeat
+    "Vegetarian", "Vegan" -> Icons.Filled.Spa
+    "Eggetarian" -> Icons.Filled.Star
+    "Non-vegetarian" -> Icons.Filled.FitnessCenter
+    "Balanced" -> Icons.Filled.SelfImprovement
+    "Quick" -> Icons.Filled.Bolt
+    else -> Icons.Filled.Star
+}
+
+@Composable
+private fun FuelCategoryView(category: String, recipes: List<Recipe>, onBack: () -> Unit, onOpen: (Recipe) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Fuel", tint = TextPrimary) }
+                Column {
+                    Text("EXPLORE MEAL PLANS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                    Text(category, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
-        if (meals.isEmpty()) item { Text("Nothing logged yet. Add something you enjoyed eating today.", color = TextMuted, fontSize = 13.sp) }
-        items(meals) { entry ->
-            // animateItem slides and fades entries as they are added or removed.
-            Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(14.dp)).background(CardBg).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(entry, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onRemove(entry) }) { Icon(Icons.Filled.Close, contentDescription = "Remove $entry", tint = TextMuted) }
+        if (recipes.isEmpty()) item { Text("No dishes in this category yet.", color = TextMuted, fontSize = 13.sp) }
+        items(recipes) { r -> RecipeCard(r) { onOpen(r) } }
+        item { Text("Recipes are for 2 servings. Check every label for allergens and ingredient changes.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp) }
+    }
+}
+
+@Composable
+private fun RecipeCard(r: Recipe, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBg).bouncy(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(r.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("${r.minutes} min • ${dietLabel(r.diet)} • ${r.cuisine}", color = Accent, fontSize = 13.sp)
+            Text(allergenLine(r), color = TextMuted, fontSize = 12.sp)
+        }
+        Icon(Icons.Filled.ArrowForward, contentDescription = "Open ${r.name}", tint = Primary)
+    }
+}
+
+@Composable
+private fun RecipeDetailView(r: Recipe, onBack: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary) }
+                Column(Modifier.weight(1f)) {
+                    Text("RECIPE • FOR 2 SERVINGS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                    Text(r.name, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black, lineHeight = 28.sp)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoPill(Icons.Filled.Schedule, "${r.minutes} min")
+                InfoPill(Icons.Filled.Restaurant, dietLabel(r.diet))
+            }
+        }
+        item { DetailSection("INGREDIENTS", r.ingredients) }
+        item { DetailSection("PREPARATION", r.steps, numbered = true) }
+        item { DetailSection("SUBSTITUTIONS", r.subs) }
+        item { DetailSection("ALLERGENS & SAFETY", listOf(allergenLine(r), "Ingredients vary by brand. Read labels, and speak to a professional about any allergy.")) }
+        item { Text("Rule-based recipe, not AI. Not medical advice.", color = TextMuted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun DetailSection(title: String, lines: List<String>, numbered: Boolean = false) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+            lines.forEachIndexed { i, line ->
+                Text(if (numbered) "${i + 1}. $line" else "• $line", color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FuelPlanView(
+    plan: MealPlan, dayIndex: Int, onDay: (Int) -> Unit,
+    done: Set<String>, skipped: Set<String>,
+    onEatMeal: (String, String) -> Unit, onSkipMeal: (String) -> Unit,
+    onOpen: (Recipe) -> Unit, onReplace: () -> Unit, onBack: () -> Unit,
+    breakfastTime: String, onBreakfast: (String) -> Unit, lunchTime: String, onLunch: (String) -> Unit,
+    dinnerTime: String, onDinner: (String) -> Unit
+) {
+    BackHandler(onBack = onBack)
+    val haptic = LocalHapticFeedback.current
+    val day = plan.days[dayIndex]
+    val total = day.meals.size
+    val eaten = day.meals.indices.count { "$dayIndex:$it" in done }
+    val skippedCount = day.meals.indices.count { "$dayIndex:$it" in skipped }
+    val progress by animateFloatAsState(if (total == 0) 0f else eaten.toFloat() / total, tween(450), label = "dayProgress")
+    var showGroceries by remember { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Fuel", tint = TextPrimary) }
+                Column(Modifier.weight(1f)) {
+                    Text("YOUR MEAL PLAN • RULE-BASED", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                    Text(plan.summary, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("BALANCED GOAL", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                    Text(plan.goalNote, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                plan.days.forEachIndexed { i, d ->
+                    DayChip("D${i + 1}", workout = d.meals.indices.all { "$i:$it" in done }, selected = i == dayIndex, modifier = Modifier.weight(1f)) { onDay(i) }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = ElevatedBg), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("DAY ${dayIndex + 1}", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("$eaten of $total eaten", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = Success, trackColor = CardBg
+                    )
+                    Text(if (skippedCount > 0) "$skippedCount skipped. That's fine. Plans adapt to your day." else "Mark meals as you eat them. Skipping is always fine.", color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                day.meals.forEachIndexed { i, pm ->
+                    val key = "$dayIndex:$i"
+                    MealCard(
+                        slot = pm.slot, recipe = pm.recipe, note = pm.note,
+                        eaten = key in done, skipped = key in skipped,
+                        onOpen = { pm.recipe?.let { onOpen(it) } },
+                        onEat = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            pm.recipe?.let { onEatMeal(key, it.name) }
+                        },
+                        onSkip = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSkipMeal(key)
+                        }
+                    )
+                }
+            }
+        }
+        item { DetailSection("LOCAL & REGIONAL OPTIONS", plan.regional) }
+        item { DetailSection("SAFETY & NOTES", plan.safety) }
+        item {
+            OutlinedButton(onClick = { showGroceries = !showGroceries }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (showGroceries) "Hide grocery list" else "Show grocery list (${plan.groceries.size} items)", color = TextPrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            AnimatedVisibility(visible = showGroceries, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                DetailSection("GROCERY LIST • THIS WEEK", plan.groceries)
+            }
+        }
+        item { MealTimesCard(breakfastTime, onBreakfast, lunchTime, onLunch, dinnerTime, onDinner) }
+        item {
+            OutlinedButton(onClick = onReplace, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text("Build a new plan (replaces this one)", color = Accent, fontWeight = FontWeight.Bold)
+            }
+        }
+        item { Text("Your completed meal history is kept when you build a new plan. Skipped meals are never counted as failures.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp) }
+    }
+}
+
+@Composable
+private fun MealCard(slot: String, recipe: Recipe?, note: String, eaten: Boolean, skipped: Boolean, onOpen: () -> Unit, onEat: () -> Unit, onSkip: () -> Unit) {
+    val edge by animateColorAsState(if (eaten) Success else CardBg, tween(300), label = "mealEdge")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBg)
+            .border(1.5.dp, edge, RoundedCornerShape(18.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(slot.uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+        if (recipe == null) {
+            Text(note, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        } else {
+            Column(Modifier.fillMaxWidth().bouncy(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(recipe.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("${recipe.minutes} min • ${dietLabel(recipe.diet)} • ${recipe.cuisine} • tap for recipe", color = Accent, fontSize = 12.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = onEat, enabled = recipe != null,
+                modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (eaten) Success else Primary, contentColor = if (eaten) AppBg else TextPrimary, disabledContainerColor = CardBg, disabledContentColor = TextMuted)
+            ) { Text(if (eaten) "Eaten • undo" else "Mark eaten", fontWeight = FontWeight.Bold) }
+            OutlinedButton(onClick = onSkip, enabled = recipe != null, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                Text(if (skipped) "Skipped • undo" else "Skip", color = TextPrimary)
             }
         }
     }
@@ -2087,19 +2381,6 @@ private fun MealTimesCard(breakfastTime: String, onBreakfast: (String) -> Unit, 
             TimePickerRow("Lunch", lunchTime, onLunch)
             TimePickerRow("Dinner", dinnerTime, onDinner)
         }
-    }
-}
-
-private fun localFoodIdeas(country: String, region: String): String {
-    val c = country.lowercase()
-    return when {
-        c.contains("india") && (region.lowercase().contains("tamil") || region.lowercase().contains("coimbatore")) ->
-            "Tamil Nadu ideas: idli or dosa with sambar; rice with dal/kootu and vegetables; curd rice with vegetables; sundal, fruit, groundnuts, milk or curd as snack options. Include a variety of pulses, vegetables, greens, fruits, dairy or suitable alternatives."
-        c.contains("india") -> "Indian food ideas: rice, roti or millets with dal/beans, seasonal vegetables, leafy greens, fruit, curd or milk, nuts and seeds. Regional dishes can fit too—variety across food groups matters."
-        c.contains("japan") -> "Japanese food ideas: rice, miso soup, tofu or beans, fish or egg if preferred, seasonal vegetables, seaweed and fruit. Choose a varied mix of familiar local dishes."
-        c.contains("united states") || c.contains("usa") -> "Local-style ideas: oats, whole-grain breads, beans, eggs or tofu, seasonal vegetables and fruit, yogurt or fortified alternatives, nuts and seeds."
-        c.contains("mexico") -> "Mexican food ideas: corn tortillas, beans, rice, vegetables, fruit, avocado, eggs or other preferred protein foods, and yoghurt or suitable alternatives."
-        else -> "Tell us more about your region and everyday staple foods. Start with familiar grains or starchy staples, pulses/beans or other protein foods, vegetables, fruit, and dairy or suitable alternatives."
     }
 }
 
